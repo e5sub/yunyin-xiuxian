@@ -152,6 +152,11 @@ export interface EventApplyOpts {
    * 归来卷轴与 toast 已经交代了所得,再演一遍「那一刻」是假的。
    */
   silent?: boolean
+  /**
+   * 离线整段结算:灵石正收益不出账(扣费照常,那不是收入)。
+   * 事件本身照常结算,只是归来卷轴不虚报一笔没入囊的灵石。
+   */
+  noStone?: boolean
 }
 
 /** 事件效果入账;装备走签发漏斗(服务端裁决),故整段异步 */
@@ -164,6 +169,7 @@ async function applyEffect(effect: EventEffect, tier: number, opts: EventApplyOp
     case 'stone': {
       const v = stoneByTier(tier, Math.abs(effect.tierAmount))
       if (effect.tierAmount >= 0) {
+        if (opts.noStone) return null
         resources.addStone(v)
         foldSession(v)
         return `灵石 +${formatGN(v)}`

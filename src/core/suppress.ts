@@ -241,7 +241,9 @@ export interface SuppressedYield {
 export async function settleSuppressedRegions(
   dt: number,
   service: RandomService = rng,
-  worldAt: number = Date.now()
+  worldAt: number = Date.now(),
+  /** 离线整段结算传 true:只发材料/修为,灵石收益不出账(与在线同源的产出公式仍在,仅不入囊) */
+  noStone = false
 ): Promise<SuppressedYield | null> {
   const sec = Number.isFinite(dt) && dt > 0 ? dt : 0
   /*
@@ -257,7 +259,7 @@ export async function settleSuppressedRegions(
   pendingSuppressSec = 0
   settlingSuppress = true
   try {
-    return await settleSuppressedRegionsInner(total, service, worldAt)
+    return await settleSuppressedRegionsInner(total, service, worldAt, noStone)
   } catch (err) {
     // 结算抛错时这段时长还没兑现,退回去等下一次;engine 的 tickSafe 会兜住异常
     pendingSuppressSec = Math.min(MAX_PENDING_SUPPRESS_SEC, pendingSuppressSec + total)
@@ -275,7 +277,8 @@ const MAX_PENDING_SUPPRESS_SEC = 72 * 3600
 async function settleSuppressedRegionsInner(
   dt: number,
   service: RandomService = rng,
-  worldAt: number = Date.now()
+  worldAt: number = Date.now(),
+  noStone = false
 ): Promise<SuppressedYield | null> {
   const player = usePlayerStore()
   const resources = useResourcesStore()
@@ -358,8 +361,10 @@ async function settleSuppressedRegionsInner(
     const yieldMult = prosperityYieldMult(recall.prosperity)
 
     const stoneYield = stoneByTier(region.tier, SUPPRESS_YIELD_PER_HOUR.stoneMultiplier * hours * yieldMult)
-    resources.addStone(stoneYield)
-    total.stone = add(total.stone, stoneYield)
+    if (!noStone) {
+      resources.addStone(stoneYield)
+      total.stone = add(total.stone, stoneYield)
+    }
 
     const yieldDef = suppressYield(regionId)
     if (yieldDef) {

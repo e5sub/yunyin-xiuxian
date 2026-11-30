@@ -32,7 +32,6 @@ const OFFLINE_EVENT_CAP = 40
 import { makeEnemySnap, resolveCombat, sampleWinRate } from './combat'
 import { buildPlayerSnap } from './playerSnap'
 import { onAcquire, acquireArtifactGain, acquireEquipment, afterWin, randomDropArtifact, randomDropPill } from './loot'
-import { STONE_AMT_PER_BATTLE } from './pillValue'
 import { avgDustPerDrop } from './economySim'
 import { autoResolveEvent, regionEventPoolFor } from './eventEngine'
 import { mintDrops } from './lootClaim'
@@ -49,7 +48,7 @@ import {
 } from './exploration'
 import { currentRegionEvent, regionEventDef } from './regionEvent'
 import { placeContent } from './mortalWorldService'
-import { expFromSecs, stoneByTier } from './formulas'
+import { expFromSecs } from './formulas'
 import { breakthroughInfo } from './breakthrough'
 import { checkSuppression, settleSuppressedRegions, suppressRateLine } from './suppress'
 import { gainBondOpportunities } from './daoluService'
@@ -126,6 +125,20 @@ export async function settleOffline(nowMs: number): Promise<OfflineSummary | nul
  * 服务端权威结算(core/advanceResolve)直接调它 —— 闸在调用方(路由按账号锁串行)。
  */
 export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSummary | null> {
+  const resources = useResourcesStore()
+  /*
+   * 灵石入账总闸:整段离线都不进灵石(1.79.22)。收口在 addStone,挂机产出之外
+   * 的成就 / 日课 / 道童收割也一并挡住;finally 必开,异常路径不把在线入账也关了。
+   */
+  resources.setStoneGainEnabled(false)
+  try {
+    return await settleOfflineBody(nowMs)
+  } finally {
+    resources.setStoneGainEnabled(true)
+  }
+}
+
+async function settleOfflineBody(nowMs: number): Promise<OfflineSummary | null> {
   const game = useGameStore()
   const player = usePlayerStore()
   const resources = useResourcesStore()
@@ -214,8 +227,10 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
   const herbBeforeByGrade = { ...resources.herbByGrade }
   const oreBefore = resources.ore
   const wudaoBefore = resources.wudao
-  // 灵石快照必须与其余资源同一批截:镇压结算也会发灵石,截在它之后会让卷轴的 stone 少报一截
-  const stoneBefore = { ...resources.spiritStone }
+  /*
+   * 1.79.22 起离线不产灵石:镇压 / 普通战 / 首领战 / 连胜 / 际遇 五处进项全关,
+   * 归来卷轴的 stone 恒为 0(见 summary)。云档历史坏账的清零在水合修形阶段,与此互不干扰。
+   */
   // 门派产量三座(灵草园/玄铁矿/悟道堂)走 produce,而门派状态不进存档分片、须单独拉 ——
   // 离线结算跑在启动早期,sect.load 可能还没回来;先补拉一次(未入派/网络差按 0 产计,不拦结算)
   const sect = useSectStore()
@@ -233,7 +248,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
 
   // 镇压收益按 capSec 结:豁免 0.9 离线效率,不豁免洞府离线上限
   // 妖气复聚按真实此刻判(两个时刻分开传);收益先结清再复聚,否则复聚在开头就松开、整段收益归零
-  const suppressYield = await settleSuppressedRegions(capSec, rng, nowMs)
+  const suppressYield = await settleSuppressedRegions(capSec, rng, nowMs, true)
   if (suppressYield && suppressYield.revived.length > 0) {
     // 妖气复聚须写进归来卷轴,不能只靠提示条
     const names = suppressYield.revived.map(id => regionDef(id)?.name ?? id)
@@ -248,10 +263,16 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
     const tail = names.length > 3 ? ` 等 ${names.length} 处` : ''
     notes.push(`妖气复聚:${head}${tail}镇压松开 · 资格仍在`)
   }
-  if (suppressYield && !isZero(suppressYield.stone)) {
-    const extra = suppressYield.resources.map(r => `${r.name} +${r.amount}`).join(' · ')
-    const dao = isZero(suppressYield.expGain) ? '' : ` · 道韵修为 +${formatGN(suppressYield.expGain)}`
-    notes.push(`镇压收益:灵石 +${formatGN(suppressYield.stone)}${extra ? ` · ${extra}` : ''}${dao}`)
+  /*
+   * 卷轴只报真入账的项:1.79.22 起灵石那一项在离线被挡,但道韵修为与物产照结,
+   * 提示行不能跟着消失 —— 否则玩家守了一片地界,归来却看不出收益从哪来。
+   */
+  if (suppressYield && (!isZero(suppressYield.stone) || !isZero(suppressYield.expGain) || suppressYield.resources.length > 0)) {
+    const parts: string[] = []
+    if (!isZero(suppressYield.stone)) parts.push(`灵石 +${formatGN(suppressYield.stone)}`)
+    for (const r of suppressYield.resources) parts.push(`${r.name} +${r.amount}`)
+    if (!isZero(suppressYield.expGain)) parts.push(`道韵修为 +${formatGN(suppressYield.expGain)}`)
+    notes.push(`镇压收益:${parts.join(' · ')}`)
   }
 
   let battles = 0
@@ -309,13 +330,8 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
         sessionLosses += battles - wins
 
         // 与在线 afterWin 同源:乘区域加丰;福缘在线每战掷翻倍,离线按期望 ×(1+p) 计入。
-        // 每战灵石基准取 loot 同用的 STONE_AMT_PER_BATTLE,不写死数字 —— 改基准时离线会跟着走。
+        // 1.79.22 起灵石不再随离线入账 —— 修为 / 材料 / 装备照吃这些倍率,只撤掉灵石那一项。
         const doubleMult = 1 + capChance(modOf(mods, 'doubleDropRate'))
-        const stoneGain = stoneByTier(
-          region.tier,
-          STONE_AMT_PER_BATTLE * wins * modeDef.rewardMult * regionEventReward * (1 + modOf(mods, 'spiritStoneGain')) * doubleMult
-        )
-        resources.addStone(stoneGain)
         // 修为与在线 afterWin 同走 expFromSecs:秒数与层上限都随场数线性放大,N 场 = N 次单场
         const expGain = expFromSecs(
           player.expReq,
@@ -324,7 +340,6 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
           INSTANT_EXP_LAYER_CAP * wins
         )
         player.gainExp(expGain)
-        trip.stone = add(trip.stone, stoneGain)
         trip.exp = add(trip.exp, expGain)
         const { herb: herbGain, ore: oreGain, page: pageGain, dust: dustGain } = offlineMaterialGain(
           wins,
@@ -396,7 +411,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
         }
         if (artifactTally.size > 0) notes.push(offlineArtifactNote([...artifactTally.values()]))
         // 连胜与在线同源(逐场 recordWin/recordLoss):整批按「胜场接上、败场收尾」结算
-        for (const reward of recordWinStreakBatch(wins, battles - wins)) {
+        for (const reward of recordWinStreakBatch(wins, battles - wins, true)) {
           notes.push(streakRewardText(reward.streak, reward.stone, reward.wudao))
         }
         // 道侣机会点与在线 offerBondEvent 同源:只记账,不抽事件、不碰缘分/信任/契合
@@ -459,10 +474,10 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
       for (let i = 0; i < evCap; i += 1) {
         if (adventure.pendingEventId) {
           // 玩家不在场:顶档所得不翻开得宝仪典,归来卷轴已交代(见 ui/treasureCeremony);装备攒一批签发
-          await autoResolveEvent(adventure.pendingEventId, region.tier, { deferEquip: deferEquipCtx, silent: true })
+          await autoResolveEvent(adventure.pendingEventId, region.tier, { deferEquip: deferEquipCtx, silent: true, noStone: true })
           adventure.setPendingEvent(null, nowMs)
         } else {
-          await autoResolveEvent(rng.pick(offlineEventPool), region.tier, { deferEquip: deferEquipCtx, silent: true })
+          await autoResolveEvent(rng.pick(offlineEventPool), region.tier, { deferEquip: deferEquipCtx, silent: true, noStone: true })
         }
       }
       // summary 与 session 只报实际结算的事件数
@@ -487,8 +502,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
           if (bossResult.win) {
             // 与在线首领同乘 mode×regReward,另叠收益折损
             // 第四参 false:玩家不在场,不自动祭上掉落的法宝(同 autoResolveEvent)
-            const drops = await afterWin(region, modeDef.rewardMult * OFFLINE_BOSS_REWARD_MULT * regionEventReward, true, false)
-            trip.stone = add(trip.stone, drops.stone)
+            const drops = await afterWin(region, modeDef.rewardMult * OFFLINE_BOSS_REWARD_MULT * regionEventReward, true, false, true)
             trip.exp = add(trip.exp, drops.exp)
             trip.items += drops.items
             trackQuiet('kills')
@@ -496,7 +510,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
             wins += 1
             sessionWins += 1
             // 首领胜计入连胜(与在线 runBattle 同一本账)
-            for (const reward of recordWinStreakBatch(1, 0)) {
+            for (const reward of recordWinStreakBatch(1, 0, true)) {
               notes.push(streakRewardText(reward.streak, reward.stone, reward.wudao))
             }
             player.updateRegionStats(region.id, true, bossResult.rounds, Math.max(0, 1 - bossResult.playerHpPct))
@@ -516,7 +530,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
           } else {
             sessionLosses += 1
             // 首领败连胜归零(与在线同源)
-            recordWinStreakBatch(0, 1)
+            recordWinStreakBatch(0, 1, true)
             // 首领败北记宿敌账(与在线同源)
             const { list, becameNemesis } = recordLossBatch(
               player.nemeses,
@@ -576,7 +590,7 @@ export async function settleOfflineOnStores(nowMs: number): Promise<OfflineSumma
     cappedSeconds: capSec,
     capped: dtSec > capSec + 1,
     exp: sub(player.exp, expBefore),
-    stone: sub(resources.spiritStone, stoneBefore),
+    stone: gnZero(),
     qi: Math.round(resources.qi - qiBefore),
     herb: resources.herb - herbBefore,
     // 逐品净增(仅列 >0):灵田可产高一档,不能按单品报

@@ -141,12 +141,47 @@ describe('离线的作用域 · 在途的东西一律不动', () => {
     const stoneGained = toNum(sub(s.stoneGain, stoneBefore))
     const expGained = toNum(sub(s.expGain, expBefore))
     expect(s.wins, '历练该推进').toBeGreaterThan(0)
-    expect(stoneGained, '与会话面板同源的这份账必须记上').toBeGreaterThan(0)
+    // 1.79.22 起离线不产灵石:会话账与归来卷轴同为 0,不许一边发一边虚报
+    expect(stoneGained, '会话灵石账不该虚记离线进项').toBe(0)
+    expect(toNum(summary!.stone), '归来卷轴灵石也该是 0').toBe(0)
     expect(expGained).toBeGreaterThan(0)
     // 会话只记战斗那份,离线总结另含际遇与闭关修炼:故为包含关系而非等号
-    expect(stoneGained, '会话灵石账不该超过离线总账').toBeLessThanOrEqual(toNum(summary!.stone))
     expect(expGained, '会话修为账不该超过离线总账').toBeLessThan(toNum(summary!.exp))
-    expect(stoneGained, '战斗产出应是离线灵石的大头').toBeGreaterThan(toNum(summary!.stone) * 0.5)
+  })
+
+  /**
+   * 1.79.22 离线不产灵石:五处进项(普通战 / 首领 / 镇压 / 连胜 / 际遇)共用 addStone 这一个出口。
+   * 钉出口而不是钉源码字符串 —— 任何一处忘了传 noStone,这里就红。
+   */
+  it('整段离线一次 addStone 都不调,归来卷轴灵石为 0', async () => {
+    const game = useGameStore()
+    const player = usePlayerStore()
+    const adventure = useAdventureStore()
+    const resources = useResourcesStore()
+    const now = Date.now()
+    game.markStarted()
+    player.initCharacter('挂机无石', { roots: [] } as never)
+    game.lastActiveAt = now - 4 * HOUR
+    player.suppressedRegions = ['qingyun']
+    adventure.session = {
+      regionId: 'qingyun',
+      mode: 'normal',
+      startedAt: now - 4 * HOUR,
+      endsAt: now + 6 * HOUR,
+      nextBattleAt: 0,
+      wins: 0,
+      losses: 0,
+      events: 0,
+      stoneGain: gnZero(),
+      expGain: gnZero(),
+      itemGain: 0
+    }
+    const stoneBefore = { ...resources.spiritStone }
+    const summary = await settleOffline(now)
+    expect(summary, '这一档该正常结算出战斗').not.toBeNull()
+    expect(summary!.wins, '夹具该真打过仗,别让判据空转').toBeGreaterThan(0)
+    expect(resources.spiritStone, '离线期间灵石余额不该变(含成就/日课等一次性奖励)').toEqual(stoneBefore)
+    expect(toNum(summary!.stone), '归来卷轴灵石该是 0').toBe(0)
   })
 
   it('玩家分片只许动 {exp, age, bond};终局分片一个键都不许动', async () => {

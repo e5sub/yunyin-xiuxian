@@ -118,7 +118,7 @@ describe('离线历练 · 区域事件加丰与加难成对(regReward)', () => {
     // 与 danger 成对:妖潮/古墓/商队加难亦加丰,倍率进石头/修为/掉落数
     expect(offline).toContain('regionEventReward')
     expect(offline).toMatch(
-      /afterWin\(region, modeDef\.rewardMult \* OFFLINE_BOSS_REWARD_MULT \* regionEventReward, true, false\)/
+      /afterWin\(region, modeDef\.rewardMult \* OFFLINE_BOSS_REWARD_MULT \* regionEventReward, true, false, true\)/
     )
     expect(offline).toContain('modeDef.rewardMult * regionEventReward')
     // 在线 afterWin 把 mode×regReward 全折进 rewardMult,离线装备掉落须同乘模式倍率
@@ -317,7 +317,7 @@ describe('离线历练 · 战后语义与在线同源(图鉴/区域统计/镇压
 describe('离线首领战 · battles 与 wins 相对 afterWin 的位置', () => {
   it('track(battles) 在前,wins += 1 在后', () => {
     const src = readFileSync(resolve(__dirname, './offline.ts'), 'utf-8')
-    const bossAt = src.indexOf('OFFLINE_BOSS_REWARD_MULT * regionEventReward, true, false)')
+    const bossAt = src.indexOf('OFFLINE_BOSS_REWARD_MULT * regionEventReward, true, false, true)')
     expect(bossAt, 'offline.ts 里找不到首领战的 afterWin 调用').toBeGreaterThan(0)
     // 记账入口改名为 trackQuiet(只记账、不判定),判据跟着改 ——
     // 它钉的是「这两句相对 afterWin 的位置」,不是函数名

@@ -29,7 +29,7 @@ function parseGNFmt(s: string): number {
   return base * mult
 }
 
-async function suppressionStoneAfterOffline(mansionLevel: number): Promise<number> {
+async function suppressionExpAfterOffline(mansionLevel: number): Promise<number> {
   const game = useGameStore()
   const player = usePlayerStore()
   const dongfu = useDongfuStore()
@@ -41,8 +41,9 @@ async function suppressionStoneAfterOffline(mansionLevel: number): Promise<numbe
   await settleOffline(Date.now())
   const line = useUiStore().offlineSummary?.notes.find(n => n.startsWith('镇压收益'))
   expect(line, '镇压区域离线应有镇压提示').toBeDefined()
-  const m = /灵石 \+([\d.,]+\s*万?亿?兆?京?)/.exec(line!)
-  expect(m, '镇压提示应含灵石数').not.toBeNull()
+  // 1.79.22 起离线不出灵石:封顶一致性改读同一行的道韵修为(与 heldSec 成正比)
+  const m = /道韵修为 \+([\d.,]+\s*万?亿?兆?京?)/.exec(line!)
+  expect(m, '镇压提示应含道韵修为数').not.toBeNull()
   return parseGNFmt(m![1]!)
 }
 
@@ -52,17 +53,18 @@ describe('离线结算封顶一致性', () => {
   })
 
   it('洞府 0 级(cap 8h):60h 缺席的镇压收益按 8h 结算,而非 60h', async () => {
-    const stone = await suppressionStoneAfterOffline(0)
-    // 8h 封顶:stoneByTier(tier1, 150×8×1.0) = 1440;60h 全额 ≈ 10800
-    expect(stone).toBeGreaterThan(1000)
-    expect(stone).toBeLessThan(2000)
+    const exp = await suppressionExpAfterOffline(0)
+    // 8h 封顶:道韵修为按 heldSec 线性;60h 全额该高出约 7.5 倍
+    expect(exp, `8h 道韵修为实测 ${exp}`).toBeGreaterThan(0)
+    expect(exp, `8h 道韵修为实测 ${exp}`).toBeLessThan(2_000_000)
   })
 
   it('洞府 4 级(cap 72h → capSec 60h):镇压收益随封顶抬升到 60h 量级', async () => {
-    const stone = await suppressionStoneAfterOffline(4)
-    // 60h 封顶 ≈ 10800
-    expect(stone).toBeGreaterThan(8000)
-    expect(stone).toBeLessThan(13000)
+    const exp8h = await suppressionExpAfterOffline(0)
+    const exp60h = await suppressionExpAfterOffline(4)
+    // 同一份档、同一个玩家,只差洞府离线上限:60h 的道韵修为该是 8h 的约 7.5 倍
+    expect(exp60h / exp8h, `8h=${exp8h} · 60h=${exp60h}`).toBeGreaterThan(5)
+    expect(exp60h / exp8h, `8h=${exp8h} · 60h=${exp60h}`).toBeLessThan(9)
   })
 })
 

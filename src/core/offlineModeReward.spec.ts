@@ -428,7 +428,7 @@ describe('离线连胜(与在线同源)', () => {
     winRate.value = 0.5
   })
 
-  it('整段连胜跨过赏格档时,灵石与悟道点按表发放,卷轴写明', async () => {
+  it('整段连胜跨过赏格档时,悟道点照发、灵石不出账,卷轴不虚报', async () => {
     seedSession('normal')
     const player = usePlayerStore()
     const stoneBefore = toNum(useResourcesStore().spiritStone)
@@ -437,15 +437,14 @@ describe('离线连胜(与在线同源)', () => {
 
     const tiers = WIN_STREAK_REWARDS.filter(r => r.streak <= summary.wins)
     expect(tiers.length, '这一趟胜场该跨过全部赏格档').toBe(WIN_STREAK_REWARDS.length)
-    const expectStone = tiers.reduce((n, r) => n + r.stone, 0)
     const expectWudao = tiers.reduce((n, r) => n + r.wudao, 0)
-    // 悟道点与灵石另有战斗/际遇收益,只能验下界
+    // 悟道点另有战斗/际遇收益,只能验下界;1.79.22 起灵石一项整段不出账
     expect(useResourcesStore().wudao - wudaoBefore, '赏格悟道点要真的到账').toBeGreaterThanOrEqual(expectWudao)
-    expect(toNum(useResourcesStore().spiritStone) - stoneBefore, '赏格灵石要真的到账').toBeGreaterThanOrEqual(
-      expectStone
-    )
+    expect(toNum(useResourcesStore().spiritStone) - stoneBefore, '离线不该进一笔灵石').toBe(0)
     expect(player.winStreak, '本段有败场 → 连胜归零').toBe(0)
-    expect(summary.notes.some(n => n.includes('连胜')), '发了赏格要在卷轴里说一声').toBe(true)
+    const streakLines = summary.notes.filter(n => n.includes('连胜'))
+    expect(streakLines.length, '发了悟道点要在卷轴里说一声').toBeGreaterThan(0)
+    expect(streakLines.every(n => !n.includes('灵石')), '离线连胜不该虚报没入账的灵石赏格').toBe(true)
   })
 })
 
@@ -573,8 +572,8 @@ describe('离线首领战不替玩家祭法宝', () => {
   /** 判据落在调用点:行为判据依赖首领恰好掉法宝(1.5%×6 = 9%),多数 run 空转 */
   it('首领战的 afterWin 调用把「不自动祭炼」传到底', async () => {
     const offline = readFileSync(new URL('./offline.ts', import.meta.url), 'utf8')
-    expect(offline, '首领战那行必须带第四参 false(玩家不在场)').toMatch(
-      /afterWin\([^)]*OFFLINE_BOSS_REWARD_MULT[^)]*,\s*true,\s*false\)/
+    expect(offline, '首领战那行必须带第四参 false(玩家不在场)、第五参 true(离线不出灵石)').toMatch(
+      /afterWin\([^)]*OFFLINE_BOSS_REWARD_MULT[^)]*,\s*true,\s*false,\s*true\)/
     )
   })
 

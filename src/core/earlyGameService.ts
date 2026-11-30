@@ -305,7 +305,7 @@ export interface StreakBatchReward {
  * 顺序:先接 `wins` 场连胜、跨档即发,再以败场收尾(`losses > 0` 即归零);在线一败即中止历练,败后不会再赢。
  * 不发 toast(离线归来有卷轴);赏格数额与文案交给调用方(`streakRewardText`),只报发了哪几档。
  */
-export function recordWinStreakBatch(wins: number, losses: number): StreakBatchReward[] {
+export function recordWinStreakBatch(wins: number, losses: number, noStone = false): StreakBatchReward[] {
   const player = usePlayerStore()
   const resources = useResourcesStore()
   const count = Math.max(0, Math.floor(wins))
@@ -315,9 +315,10 @@ export function recordWinStreakBatch(wins: number, losses: number): StreakBatchR
   // 门槛 ≤ start 的档已被上一批发过,不重发
   for (const reward of WIN_STREAK_REWARDS) {
     if (reward.streak <= start || reward.streak > end) continue
-    resources.addStone(gn(reward.stone))
+    // 离线整段结算不出灵石:连胜档位照推进、悟道点照发,只把灵石这一项抹掉(回执同步不虚报)
+    if (!noStone) resources.addStone(gn(reward.stone))
     resources.addSmall('wudao', reward.wudao)
-    granted.push({ ...reward })
+    granted.push(noStone ? { ...reward, stone: 0 } : { ...reward })
   }
   /*
    * 有败场就归零 —— 判「是否输过」不能看夹制后的值。

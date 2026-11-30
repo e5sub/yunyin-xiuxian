@@ -260,8 +260,15 @@ export function randomDropArtifact(tier: number): string | null {
  * 装备走签发漏斗 mintDrops(登录 = 服务端裁决生成;未登录 = 本地同一份裁决核心),
  * 其余(灵石/修为/灵草/玄铁/残页/丹药/法宝)仍本地入账 —— 资源侧有数值权威化兜着。
  * @param autoEquipArtifact 空祭炼位时自动祭上法宝;离线整段结算传 false(玩家不在场,同 autoResolveEvent)
+ * @param noStone 离线整段结算传 true:灵石不入囊、回执报零(其余掉落与修为照常);在线一胜不改
  */
-export async function afterWin(region: RegionDef, rewardMult: number, isBoss: boolean, autoEquipArtifact = true): Promise<DropSummary> {
+export async function afterWin(
+  region: RegionDef,
+  rewardMult: number,
+  isBoss: boolean,
+  autoEquipArtifact = true,
+  noStone = false
+): Promise<DropSummary> {
   const player = usePlayerStore()
   const resources = useResourcesStore()
   const inventory = useInventoryStore()
@@ -272,9 +279,10 @@ export async function afterWin(region: RegionDef, rewardMult: number, isBoss: bo
   const bossMult = isBoss ? 4 : 1
   const doubled = rng.chance(capChance(modOf(mods, 'doubleDropRate'))) ? 2 : 1
 
+  // 掷点保留:离线关掉灵石收入时也不能挪动随机序列(后续掉落与在线同源)
   const stoneAmt = rng.float(0.8, 1.2) * rewardMult * bossMult * doubled * (1 + modOf(mods, 'spiritStoneGain'))
-  const stone = stoneByTier(tier, STONE_AMT_PER_BATTLE * stoneAmt)
-  resources.addStone(stone)
+  const stone = noStone ? gnZero() : stoneByTier(tier, STONE_AMT_PER_BATTLE * stoneAmt)
+  if (!noStone) resources.addStone(stone)
 
   // 战斗修为与丹药、际遇同一把尺:等效闭关时长 × 各倍率,封顶不满一层
   const expSecs = BATTLE_EXP_SECS * rewardMult * (isBoss ? 4 : 1) * doubled * (1 + modOf(mods, 'expGain'))

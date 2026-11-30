@@ -69,7 +69,22 @@ export const useResourcesStore = defineStore(
       return undefined
     }
 
+    /*
+     * 灵石入账总闸(1.79.22):离线整段结算期间关掉。
+     *
+     * 收口到 addStone 这一个出口,而不是给每个产出点传 noStone ——
+     * 进账口除挂机产出(普通战/首领/镇压/连胜/际遇)外,还有成就、日课、道童收割
+     * 等散在各模块的一次性奖励,逐个传参必漏。开关挂在 store 实例上(非模块级):
+     * 服务端同一进程按账号并发水合时,各 pinia 实例互不干扰。
+     * 只挡入账,spendStone 照常 —— 离线扣费不是「收入」。
+     */
+    let stoneGainEnabled = true
+    function setStoneGainEnabled(enabled: boolean): void {
+      stoneGainEnabled = enabled
+    }
+
     function addStone(v: GNum): void {
+      if (!stoneGainEnabled) return
       const amount = gn(v)
       if (amount.m <= 0) return
       spiritStone.value = add(spiritStone.value, amount)
@@ -252,6 +267,7 @@ export const useResourcesStore = defineStore(
       spendHerbMeltable,
       resetHerbs,
       addStone,
+      setStoneGainEnabled,
       spendStone,
       hasStone,
       addSmall,
