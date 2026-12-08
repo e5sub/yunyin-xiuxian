@@ -288,13 +288,15 @@ describe('任务与日课公共写入边界', () => {
     expect(quests.dailyDelta('kills')).toBe(3)
   })
 
-  it('主线推进止于终点:不会推成 currentMainQuest=undefined', () => {
+  it('主线推进止于终点:推成 length 后 currentMainQuest=undefined,再推不再前进', () => {
     const quests = useQuestsStore()
     quests.$patch({ mainIdx: MAIN_QUESTS.length - 1 })
     quests.advanceMain()
+    expect(quests.mainIdx, '末章领完须走到「已尽」这一格').toBe(MAIN_QUESTS.length)
+    expect(quests.currentMainQuest).toBeUndefined()
     quests.advanceMain()
-    expect(quests.mainIdx).toBe(MAIN_QUESTS.length - 1)
-    expect(quests.currentMainQuest).toBe(MAIN_QUESTS[MAIN_QUESTS.length - 1])
+    quests.advanceMain()
+    expect(quests.mainIdx, '已尽之后再推不得越界').toBe(MAIN_QUESTS.length)
   })
 
   it('日课标记只认目录并去重:野 id 与重复写入都不进 done', () => {
@@ -407,6 +409,10 @@ describe('日课基线坏档', () => {
  * 故障注入:去掉 `.slice(0, 16)` → 本条红。
  */
 describe('日课 · 日期串长度', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('超长日期截断,正常日期原样保留', () => {
     const q = useQuestsStore()
     q.daily = { date: 'x'.repeat(100_000), base: {}, done: [] } as never
@@ -523,7 +529,8 @@ describe('收藏册 · 时间戳表按留下的键清', () => {
  * 实测十万个野键 → `$state` 3.18MB、`sanitize` 自己跑 398ms,而这一步在启动路径上。
  * 野键既不参与 `evalCond`(`counter(key)` 只按已知键查)也不显示,唯一作用是撑大存档。
  *
- * 认得哪些键由 `data/counterKeys` 给出(从数据表 + 源码里的 track 调用两路推导)。
+ * 认得哪些键由 `types` 里的 `COUNTER_KEYS` 数组给出(手写);
+ * 覆盖是否完整由 `counterKeysCoverage.spec` 从源码里的 track 调用核。
  * 故障注入:去掉 `.filter(([k]) => COUNTER_KEYS.has(...))`,第一条红。
  */
 describe('计数器 · 野键读档时清掉', () => {

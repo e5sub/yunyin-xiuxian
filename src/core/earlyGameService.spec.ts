@@ -709,3 +709,87 @@ describe('转世 · 本世的浮窗事件不许跨世', () => {
     expect(getCurrentEnlightenment(), '上一世的顿悟窗也跟着留下来了').toBeNull()
   })
 })
+
+/**
+ * 死亡后不再巡游。
+ *
+ * 调用方(engine 的 periodicAccum 段)在 `if (!player.dead)` **之外** —— 那段还负责
+ * 「今日已做」记账与成就补扫,故不能在那一层拦。而没有这道判断时,死亡存档会照常
+ * 弹出巡游窗,与轮回对话框叠在一起:玩家看到的是「你已身死」压着「洞府巡游」。
+ *
+ * 故障注入:去掉 `if (player.dead) return null` → 本条红。
+ */
+describe('洞府巡游 · 死亡后不再触发', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    /*
+     * 必须连模块级的 `caveEvent` 一起清。
+     *
+     * `mayTriggerCaveEvent()` 的第一行是 `if (caveEvent) return caveEvent` —— 它跑在
+     * 死亡判断**之前**。前一个用例若触发过巡游并留下这个缓存,本条就会直接拿到那份
+     * 缓存、绕过 `if (player.dead) return null`,于是「死亡后不弹窗」假红。
+     * 常规顺序跑时前一条恰好在它之后清掉了,`--sequence.shuffle` 打乱后才暴露。
+     */
+    resetEarlyGameEvents()
+  })
+
+  it('player.dead 为真时不产出巡游,也不记账', () => {
+    const player = usePlayerStore()
+    player.dead = true
+    player.lastCaveEventDay = 0
+    // 让概率判定必然通过,排除「运气差没抽中」这条干扰
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      expect(mayTriggerCaveEvent(), '死亡后不该弹出巡游窗').toBeNull()
+      expect(player.lastCaveEventDay, '不该为死者记账').toBe(0)
+    } finally {
+      rnd.mockRestore()
+    }
+  })
+
+  it('活着时同一条件照常触发 —— 证明上面的空返回不是因为别的分支', () => {
+    const player = usePlayerStore()
+    player.dead = false
+    player.lastCaveEventDay = 0
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      expect(mayTriggerCaveEvent(), '活着时应当触发,否则上一条是假绿').not.toBeNull()
+    } finally {
+      rnd.mockRestore()
+    }
+  })
+})
+
+/**
+ * 顿悟同样不该在死后来。
+ *
+ * 与 `mayTriggerCaveEvent` 对齐:两处都是「在世才发生的洞府活动」。当前唯一调用方
+ * (engine 的 advance)在 `if (!player.dead)` 块内,所以这道判断眼下拦不到东西 ——
+ * 判据守的是「以后有人把它挪出块外」这个可能。
+ *
+ * 故障注入:去掉 `if (player.dead) return` → 本条红。
+ */
+describe('悟道顿悟 · 死亡后不再触发', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    /*
+     * 与上面巡游那条同一个理由:模块级 `enlightenment` 也跑在死亡判断之前。
+     * 第 200 轮修巡游时只补了那一处、漏了这一处 —— 同文件、同一类缺陷,
+     * 因为常规顺序下前一条用例恰好把它清掉了,`--sequence.shuffle` 打乱后才露馅。
+     */
+    resetEarlyGameEvents()
+  })
+
+  it('player.dead 为真时不出顿悟', () => {
+    const player = usePlayerStore()
+    player.dead = true
+    player.enlightenmentAt = 0
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      mayTriggerEnlightenment()
+      expect(getCurrentEnlightenment(), '死亡后不该弹出顿悟窗').toBeNull()
+    } finally {
+      rnd.mockRestore()
+    }
+  })
+})

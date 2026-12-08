@@ -82,6 +82,14 @@ export function getCurrentEnlightenment(): EnlightenmentEvent | null {
  */
 export function mayTriggerEnlightenment(): void {
   const player = usePlayerStore()
+  /*
+   * 死亡后不再顿悟。
+   *
+   * 当前唯一的调用方(engine 的 advance)在 `if (!player.dead)` 块内,故这道判断
+   * 眼下不会拦到任何东西 —— 它是与 mayTriggerCaveEvent 对齐的:那一处的调用方在
+   * 块外,必须自己挡;两处都是「在世才发生的洞府活动」,挡住的条件该一样。
+   */
+  if (player.dead) return
   const now = gameNow()
   if (now - player.enlightenmentAt < 300000) return
   const presence = earlyEventDecay('enlightenment', player.major)
@@ -339,6 +347,14 @@ export function mayTriggerCaveEvent(): CaveEvent | null {
   if (open) return open
 
   const player = usePlayerStore()
+  /*
+   * 死亡后不再巡游。
+   *
+   * 调用方(engine 的 periodicAccum 段)在 `if (!player.dead)` 之外 —— 那段只管
+   * 「今日已做」的记账与成就补扫,而巡游是玩家在世时的洞府活动。不加这道判断,
+   * 死亡存档会照常弹出巡游窗,与轮回对话框叠在一起。
+   */
+  if (player.dead) return null
   const today = todayLocalNum()
   /*
    * 用 `>=` 而不是 `===` —— **时钟回拨也要挡住**。

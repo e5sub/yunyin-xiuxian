@@ -9,7 +9,7 @@
  * 发版提醒:改了需要换缓存内容的策略(资产路径规则、导航回退行为等)须同步 bump CACHE_VERSION,
  * 否则 activate 不清旧缓存。它是唯一的缓存版本号,不在别处另设。
  *
- * v2 → v3:预缓存的选件规则改了 —— 跳过大 `<script nomodule>` 的 legacy 入口
+ * v2 → v4:预缓存的选件规则改了 —— 跳过大 `<script nomodule>` 的 legacy 入口
  *   (`polyfills-legacy` + `index-legacy` 占 411KB),另补上 `<link rel="modulepreload">`
  *   里那三个 JS(含 754KB 的 `biz-*` 主业务包)。旧 v2 缓存里没有这套选法,
  *   不换版本号的话已装机的玩家永远拿不到新那套装法。
@@ -80,7 +80,7 @@ self.addEventListener('install', (event) => {
            * 比事后按文件名猜 `-legacy-` 稳(名字是构建器给的,不保证不变)。
            */
           const refs = new Set()
-          for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+          for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {
             if (/\bnomodule\b/.test(tag)) continue
             const src = /\bsrc="([^"]+\.js)"/.exec(tag)
             if (src) refs.add(src[1])
@@ -182,11 +182,26 @@ self.addEventListener('install', (event) => {
   )
 })
 
+/*
+ * 本应用缓存的名称前缀。
+ *
+ * `caches.keys()` 列的是**整个 origin 的全部 cache storage**,不限于本 SW 建的:
+ * cache 只按 origin 隔离,不按路径隔离。而本应用部署在子路径下(GitHub Pages 的
+ * `<user>.github.io/<repo>/`),同一个 origin 上完全可能有别的 PWA。
+ * 原先的 `filter((k) => k !== CACHE_VERSION)` 会把它们的缓存一并删掉 ——
+ * 那等于本应用一升级就去清空邻居的离线包。
+ */
+const CACHE_PREFIX = 'yunyin-'
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys()
-      await Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+      await Promise.all(
+        keys
+          .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_VERSION)
+          .map((k) => caches.delete(k)),
+      )
       await self.clients.claim()
     })(),
   )

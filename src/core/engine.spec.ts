@@ -14,8 +14,10 @@ import { useAdventureStore } from '@/stores/adventure'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { cloudApi } from '@/services/cloud'
-import { TICK_MS, OFFLINE_MIN_SECONDS, ACTIVE_STAMP_MS } from '@/data/constants'
+import { TICK_MS, OFFLINE_MIN_SECONDS, ACTIVE_STAMP_MS, QI_BANK_MULT } from '@/data/constants'
 import { noteSrvClock, resetSrvClock } from './srvClock'
+import { useResourcesStore } from '@/stores/resources'
+import { gnZero, toNum } from '@/utils/gnum'
 
 vi.mock('./offline', async importOriginal => {
   const actual = await importOriginal<typeof OfflineMod>()
@@ -527,5 +529,147 @@ describe('引擎 · 战斗到点催拍(1.79.6)', () => {
       capturedTick!()
       expect(advanceSpy, '服务端未到点不催,催了也不开打').not.toHaveBeenCalled()
     })
+  })
+})
+
+/**
+ * 连续跑一小时:数值须线性增长,不漂、不封顶失真。
+ *
+ * 判据:1 小时后修为增量相对理论值 `cultPerSec × 3600` 的偏差 < 1%,
+ * 且灵气不超上限、寿元增量等于 `3600/3600 × AGE_YEARS_PER_HOUR`。
+ */
+describe('引擎 · 连跑一小时数值不漂', () => {
+  let tick: (() => void) | null = null
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    setEnginePaused(false)
+    tick = null
+    /*
+     * 桩先装、engine 再停。
+     *
+     * engine 是模块单例,`start()` 里 `if (this.timer === undefined)` 是防重复的 ——
+     * 若上一条用例留下 timer,tick 就永远拿不到(本文件另一组用例踩过同一个坑)。
+     * 但 `stop()` 里要 `window.clearInterval`,所以 window 桩必须先就位。
+     */
+    vi.stubGlobal('document', {
+      addEventListener: vi.fn(() => {}),
+      removeEventListener: vi.fn(() => {}),
+      visibilityState: 'visible'
+    })
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(() => {}),
+      removeEventListener: vi.fn(() => {}),
+      setInterval: (cb: () => void) => {
+        tick = cb
+        return 1
+      },
+      clearInterval: () => {}
+    })
+    engine.stop()
+  })
+
+  afterEach(() => {
+    engine.stop()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    setEnginePaused(false)
+  })
+
+  it('连续多拍之后:修为增量与理论值相符,灵气不超硬顶', () => {
+    const game = useGameStore()
+    const player = usePlayerStore()
+    const resources = useResourcesStore()
+    game.started = true
+    game.lastActiveAt = Date.now()
+    engine.start()
+    expect(tick, '没拿到 tick 回调').not.toBeNull()
+
+    /*
+     * 修为先压到零。
+     *
+     * 不压的话整趟跑在封顶态,下面「增量 vs 理论值」会被跳过 —— 判据空转。
+     * 实测:不压时注入 -3% 漂移仍全绿。
+     */
+    player.exp = gnZero()
+    expect(player.expFull, '前置:须未满,否则断言会被跳过').toBe(false)
+    const rate = player.cultPerSec
+    expect(rate, '构造出的档位应有正的修速').toBeGreaterThan(0)
+
+    /*
+     * 跑满 3600 拍(一小时),每拍记账后再清零 —— 这样**每一拍都在验证线性增量**,
+     * 而不是撞到封顶就结束。
+     *
+     * 为什么不能只跑一段:实测这个档位 28 拍就修满了,判据只覆盖了 28 秒,
+     * 而放置游戏的常态是几小时。让修为每拍回零,累计 3600 拍的增量与
+     * `cultPerSec × 3600` 对得上,才是真在验「长时间不漂」。
+     */
+    const t0 = Date.now()
+    const TICKS = 3600
+    let gainedTotal = 0
+    let expectedTotal = 0
+    for (let i = 1; i <= TICKS; i += 1) {
+      vi.setSystemTime(t0 + i * TICK_MS)
+      /*
+       * 每拍都取**当时的** cultPerSec 记账,不能只在循环外取一次。
+       *
+       * 修速会随时辰 / 天时 / buff 变:实测只在循环外取一次时,3600 拍的累计
+       * 比固定速率高 12.88% —— 那是速率的自然变化,不是漂移。
+       * 拿每拍当时的速率累加,剩下的偏差才真的属于「累积误差」。
+       */
+      expectedTotal += player.cultPerSec
+      tick!()
+      gainedTotal += toNum(player.exp)
+      // 清零,让下一拍从零起算(封顶会截断,清零后才量得到每拍的完整增量)
+      player.exp = gnZero()
+    }
+
+    const expected = expectedTotal
+    const got = gainedTotal
+    const relErr = Math.abs(got - expected) / expected
+    expect(
+      relErr,
+      `连跑 ${TICKS} 拍,修为增量 ${got.toFixed(1)} 与理论 ${expected.toFixed(0)} 偏差 ${(relErr * 100).toFixed(2)}%`
+    ).toBeLessThan(0.01)
+
+    /*
+     * 灵气可积到标称容量的 QI_BANK_MULT 倍 —— 标称容量是「充盈加成与突破耗时」的基准,
+     * 不是硬顶(resources.setQi 的注释写着)。第一版写成 `<= qiCapValue` 判错了对象。
+     */
+    expect(resources.qi, '灵气不该超硬顶').toBeLessThanOrEqual(player.qiCapValue * QI_BANK_MULT)
+    expect(resources.qi, '灵气不该变负').toBeGreaterThanOrEqual(0)
+  })
+})
+
+/**
+ * `engine.start()` 里那三道活的**先后**是被依赖的,不是随手排的。
+ *
+ * 坏档进结算前必须先修平:`offlineCapHours` 由 `levels.mansion` 查表得来,
+ * 而查表用的是 `OFFLINE_CAP_HOURS[...]!` —— 负数或非有限值会查出 undefined,
+ * 再乘 3600 就是 NaN,整份离线收益跟着烂掉。`dongfu.sanitize` 会把它们归零,
+ * 但前提是它**先跑**。
+ *
+ * 同理,死亡判定要排在结算之后:离线结算只加寿元、不判生死,顺序反了会漏掉
+ * 这一程途中的老死。
+ *
+ * 走源码扫描而不是跑一遍 `start()`:`start` 会真的起 interval、写盘、发 toast,
+ * 为验三条语句的相对位置拉起整套运行时,得不偿失。
+ *
+ * 故障注入:把 `settleOffline(now)` 挪到 `sanitizeOfflineInputs()` 之前 → 本条红。
+ */
+describe('engine.start · 三道活的先后顺序', () => {
+  it('先修平存档,再结算离线,最后判生死', () => {
+    const src = readFileSync(resolve(__dirname, 'engine.ts'), 'utf-8')
+    const at = (needle: string): number => {
+      const i = src.indexOf(needle)
+      expect(i, `engine.ts 里找不到 ${needle} —— 判据要跟着改`).toBeGreaterThan(-1)
+      return i
+    }
+    const sanitize = at('sanitizeOfflineInputs()')
+    const settle = at('settleOffline(now)')
+    const death = at('this.checkDeath()')
+    expect(sanitize, 'sanitizeOfflineInputs 必须在 settleOffline 之前').toBeLessThan(settle)
+    expect(settle, 'settleOffline 必须在 checkDeath 之前').toBeLessThan(death)
   })
 })

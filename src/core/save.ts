@@ -55,6 +55,7 @@ export function applySavePayload(parsed: unknown): string | null {
   try {
     applyImportPayload(migrate(parsed as ExportPayload))
   } catch (e) {
+    // 错误信息由 applyImportPayload 按**实际回滚结果**给出:保留 / 未能保留
     return e instanceof Error ? e.message : '存档写入失败'
   }
   return null

@@ -56,7 +56,7 @@ export const useQuestsStore = defineStore(
        * 于是**一次解锁全部计数类成就**(实测 5 个),日课也一并判为达成。
        * 上界取一亿,超出**归零而不是夹到上界**:夹到一亿仍然是「远超所有成就阈值」的
        * 合法读数,判据照样全过 —— 归零才表达「这条读数不可信」。
-       * (同理见 `inventory` 的 `investedDust`;与「夹到边界」那种修法区分开:
+       * (同理见 `inventory` 的 `item.invested.dust`;与「夹到边界」那种修法区分开:
        * 夹的值本身可信、只是越界,归零的是值本身不可信。)
        */
       /*
@@ -67,8 +67,8 @@ export const useQuestsStore = defineStore(
        * `$state` 3.18MB、`sanitize` 自己跑 398ms,而这一步在启动路径上。
        * 野键既不参与 `evalCond`(`counter(key)` 只按已知键查)也不显示,唯一作用是撑大存档。
        *
-       * 认得哪些键由 `data/counterKeys` 给出 —— 那份表从**数据表与源码里的 track 调用**
-       * 两路推导,不手写;覆盖是否完整有 `counterKeysCoverage.spec` 从源码核。
+       * 认得哪些键由 `types` 里的 `COUNTER_KEYS` 数组给出(手写,`CounterKey` 由它 typeof 推出,
+       * 加键只改那一处);覆盖是否完整由 `counterKeysCoverage.spec` 从源码里的 track 调用核。
        */
       counters.value = Object.fromEntries(
         Object.entries(asNumberRecord(counters.value, 0))
@@ -77,9 +77,17 @@ export const useQuestsStore = defineStore(
       )
       // 成就是集合语义:与 unlockAchievement 同口径去重;只留认得的 id(野 id 画不出来却照样计数)
       const achievementIds = new Set(ACHIEVEMENTS.map(a => a.id))
+      // 成就是集合语义:与 unlockAchievement 同口径去重;只留认得的 id(野 id 画不出来却照样计数)
       const achievedSet = new Set(asStringArray(achieved.value).filter(id => achievementIds.has(id)))
       achieved.value = [...achievedSet]
-      const maxIdx = Math.max(0, MAIN_QUESTS.length - 1)
+      /*
+       * 主线下标合法值域是 `0..MAIN_QUESTS.length`,**比末章多一格**。
+       * 末章自己也是一条要发赏的主线,`mainIdx === length - 1` 表示「末章还没领」。
+       * 夹到 `length - 1` 会永远停在「末章待领」:checkMainQuest 每拍判达成、
+       * 发赏、advanceMain 原地不动 —— 主线已尽之后仍不停弹「主线已成」。
+       * 夹到 `length` 才留得出「已尽」这个终态(见 `advanceMain`)。
+       */
+      const maxIdx = MAIN_QUESTS.length
       mainIdx.value = Math.min(Math.floor(asFiniteNumber(mainIdx.value, 0, 0)), maxIdx)
       const d = asObjectOrNull<{ date?: unknown; base?: unknown; done?: unknown }>(daily.value)
       /*
@@ -200,9 +208,15 @@ export const useQuestsStore = defineStore(
       return true
     }
 
+    /**
+     * 主线前推一步。`mainIdx === MAIN_QUESTS.length` 即「主线已尽」这个终态。
+     *
+     * 上界取 `length` 而不是 `length - 1`:末章自己也要被领一次,
+     * 领完才该前进到「没有下一章」。夹在 `length - 1` 会让末章永远停在待领位,
+     * `checkMainQuest` 的循环每拍都重发一次末章赏(见 `sanitize` 的同一处)。
+     */
     function advanceMain(): void {
-      const last = MAIN_QUESTS.length - 1
-      if (mainIdx.value < last) mainIdx.value += 1
+      if (mainIdx.value < MAIN_QUESTS.length) mainIdx.value += 1
     }
 
     function ownTitle(id: string): boolean {

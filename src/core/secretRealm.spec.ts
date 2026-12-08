@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gn, subClamp, toNum } from '@/utils/gnum'
+import { stripSourceComments } from '@/testing/sourceText'
 import { formatGN } from '@/utils/format'
 import { SECRET_REALMS, SECRET_RULES, secretRuleByText } from '@/data/secretRealms'
 import { gateRuleSummary } from './gateRuleText'
@@ -327,12 +328,7 @@ describe('秘境 · 推得动、出得来', () => {
 
   it('秘境有非 spec 的入口 —— 骨架之所以叫骨架,就是因为没人接它', async () => {
     const files = [resolve(__dirname, '../components/adventure/SecretRealmCard.vue'), resolve(__dirname, '../views/AdventureView.vue')]
-    const corpus = files
-      .map(f => readFileSync(f, 'utf8'))
-      .join('\n')
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/.*$/gm, '')
+    const corpus = stripSourceComments(files.map(f => readFileSync(f, 'utf8')).join('\n'))
     expect(corpus).toContain('enterSecretRealm(')
     expect(corpus).toContain('await fightSecretLayer(')
     expect(corpus).toContain('abandonRealm(')
@@ -344,11 +340,8 @@ describe('秘境 · 推得动、出得来', () => {
    * 两张卡(历练页凡境册 / 试炼域天界册)共用全局单份、不分册的 `currentRealm()`,不筛就会串门。
    * 故障注入:把 state 改回 `computed(() => currentRealm())` → 本条红。
    */
-  it('秘境卡的「在境中」只认本册,身在另一册时就地说明', async () => {
-    const src = readFileSync(resolve(__dirname, '../components/adventure/SecretRealmCard.vue'), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/.*$/gm, '')
+  it('秘境卡的「在境中」只认本册,身在另一册时就地说明', () => {
+    const src = stripSourceComments(readFileSync(resolve(__dirname, '../components/adventure/SecretRealmCard.vue'), 'utf8'))
     expect(src, '在境中须按本册 gate 过滤').toContain("secretRealmDef(s.realmId)?.gate === props.gate ? s : null")
     expect(src, '另一册在境时要单独算出提示').toContain('const elsewhere = computed')
     expect(src, '另一册在境时不摆入口').toContain('v-if="elsewhere"')

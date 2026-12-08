@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import ts from 'typescript'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { scriptBlockOf, templateOf } from '@/testing/sourceText'
 
 const SRC = resolve(__dirname, '..')
 
@@ -73,7 +74,7 @@ function walk(dir: string, out: string[] = []): string[] {
 function scriptOf(path: string): string {
   const text = readFileSync(path, 'utf8')
   if (!path.endsWith('.vue')) return text
-  return /<script[^>]*>([\s\S]*?)<\/script>/.exec(text)?.[1] ?? ''
+  return scriptBlockOf(path, text)
 }
 
 function hasExportModifier(node: ts.Node): boolean {
@@ -139,7 +140,7 @@ function scanExports(): { dead: DeadExport[]; specOnly: DeadExport[]; scanned: n
     visit(sf)
     // .vue 模板里的表达式也算使用
     if (file.endsWith('.vue')) {
-      const template = readFileSync(file, 'utf8').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')
+      const template = templateOf(file, readFileSync(file, 'utf8'))
       // 只数表达式里的词:整篇扫会把标签名当标识符(`<div>` 会让 gnum.div 看似有人用)
       const exprs: string[] = []
       for (const m of template.matchAll(/\{\{([\s\S]*?)\}\}/g)) exprs.push(m[1]!)
@@ -253,8 +254,6 @@ describe('死导出审计', () => {
   const SPEC_ONLY_ALLOWLIST: Record<string, string> = {
     isOtherTabSaving:
       '另一页开合的状态出口:设置页存档段(唯一 UI 消费方)已随 1.76.0 纯网游下线;判定逻辑本身仍在跑(写档事件 + 心跳),口径由 otherTabDetection.spec 守',
-    saveWriteFailure:
-      '写盘失败状态的查询口:设置页存档段(唯一 UI 消费方)已随 1.76.0 纯网游下线;玩家可见面由 App.vue 的 subscribeSaveWriteFailure(toast)承担,状态机由 savePersistence.spec 守',
     weatherDef: '查表原语:运行时用 todayWeather() 直接取对象,按 id 查表服务于数据自检与联动审计',
     reliefKinds: '审计汇总:把灵根的劫型解法通道列出来,供渡劫审计与灵根角色审计读',
     winChanceFromRatio: '审计公式:胜率换算只作审计口径,不进战斗结算',
