@@ -94,7 +94,9 @@ apprenticeRouter.post('/apprentice/task/start', requireAuth, (req: Request, res:
       'REPLACE INTO apprentice_tasks (user_id, uid, arch_id, spec, level, major, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [userId, uid, archId, spec, level, major, now]
     )
-    res.json({ ok: true })
+    // 起算时刻回给客户端(1.79.23):工期只认服务器这一拍,本地拿它画倒计时;
+    // 否则本机钟偏快会先跑到 00:00,收割再被 remainMs 顶回,看着像「卡住不涨」。
+    res.json({ ok: true, startedAt: now, seconds })
   })().catch(() => res.status(500).json({ error: '服务器异常' }))
 })
 

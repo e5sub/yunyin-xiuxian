@@ -756,7 +756,8 @@ export const cloudApi = {
     spec: string
     level: number
     major: number
-  }): Promise<{ ok: true }> => request('POST', '/apprentice/task/start', payload),
+  }): Promise<{ ok: true; startedAt?: number; seconds?: number }> =>
+    request('POST', '/apprentice/task/start', payload),
   /**
    * 收割失败不是一律「下次再点」:
    *  · gone —— 云端查无此账(存量任务/他端已收/转世),客户端应作废这单,否则倒计时永卡 00:00;

@@ -8,7 +8,11 @@
  *   · 成功的动作,补丁里必须真的带上被改的键(否则客户端不知道要覆盖什么);
  *   · 补丁不含「水合噪声」:什么都没做的键不该出现在补丁里。
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+
+const ROOT = resolve(import.meta.dirname, '../..')
 
 const mockRand = 0.5
 vi.mock('@/utils/random', async importOriginal => {
@@ -338,5 +342,32 @@ describe('动作结算 · 装配同步(equip_set · 1.79.7)', () => {
     expect(equipped!.weapon).toBe('w1')
     expect(equipped!.head).toBeUndefined()
     expect(equipped!.body, '境界不够的顶阶件不该落位').toBeUndefined()
+  })
+})
+
+describe('差事收割的云档对齐(1.79.23)', () => {
+  const route = readFileSync(resolve(ROOT, 'server/src/routes/action.ts'), 'utf-8')
+  const startRoute = readFileSync(resolve(ROOT, 'server/src/routes/apprentice.ts'), 'utf-8')
+  const storeSrc = readFileSync(resolve(ROOT, 'src/stores/apprentice.ts'), 'utf-8')
+
+  it('锁内按服务端台账把在途任务补进云档再结算', () => {
+    expect(route, '服务端要能复算工期').toContain("import { apprenticeTaskSeconds } from '../apprenticeCore.js'")
+    expect(route, '要读在途账').toContain('SELECT spec, started_at FROM apprentice_tasks WHERE user_id = ? AND uid = ?')
+    expect(route, '要把任务补进云档分片').toContain('mine.task = {')
+    expect(route, '完工时刻与台账同源').toContain('finishAt: taskRow.started_at + seconds * 1000')
+    expect(route.indexOf('mine.task = {')).toBeLessThan(route.indexOf('resolveActionFromSlices(data, body'))
+  })
+
+  it('只有真发过产出才删在途账,且删在落库之后', () => {
+    expect(route, 'gone / remainMs 也是 ok:true,不能据此删账').toContain('isPlainObject(resolved.payload.spoils)')
+    const del = route.indexOf('DELETE FROM apprentice_tasks WHERE user_id = ? AND uid = ?')
+    const save = route.indexOf("await upsertByPk('saves'")
+    expect(del, '落库失败时账必须留着重试').toBeGreaterThan(save)
+  })
+
+  it('派活倒计时取服务端开工时刻,不取本机钟', () => {
+    expect(startRoute, '开工端点要回传服务端时刻与工期').toContain('res.json({ ok: true, startedAt: now, seconds })')
+    expect(storeSrc, '本地倒计时须按回话设起算点').toContain('startedAt = started.startedAt')
+    expect(storeSrc, '工期也按回话设').toContain('seconds = started.seconds')
   })
 })

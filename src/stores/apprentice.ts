@@ -301,20 +301,26 @@ export const useApprenticeStore = defineStore(
       if (!isSpec(spec) || !validNow(now)) return false
       const appr = apprentices.value.find(x => x.uid === uid)
       if (!appr || appr.task) return false
+      let startedAt = now
+      let seconds = apprenticeTaskSeconds(spec)
       if (useAuthStore().loggedIn) {
         try {
-          await cloudApi.apprenticeTaskStart({
+          const started = await cloudApi.apprenticeTaskStart({
             uid,
             archId: appr.archId,
             spec,
             level: appr.level,
             major: usePlayerStore().major
           })
+          // 起算与工期都取服务端回话(1.79.23):本机钟快会让倒计时先到 00:00,
+          // 收割时再被 remainMs 顶回 —— 看着就是「进度条卡住不涨」。
+          if (typeof started.startedAt === 'number' && Number.isFinite(started.startedAt)) startedAt = started.startedAt
+          if (typeof started.seconds === 'number' && Number.isFinite(started.seconds) && started.seconds > 0) seconds = started.seconds
         } catch {
           return false
         }
       }
-      appr.task = { spec, startAt: now, finishAt: now + apprenticeTaskSeconds(spec) * 1000 }
+      appr.task = { spec, startAt: startedAt, finishAt: startedAt + seconds * 1000 }
       stuckSince.delete(uid)
       return true
     }

@@ -19,6 +19,7 @@ import { readSectState } from '../sectState.js'
 import { loadClientModule } from '../clientVendor.js'
 import { withKeyLock } from '../mutex.js'
 import { heldKeys, reconcileHeldLoot, syncNewLoot } from '../lootSync.js'
+import { apprenticeTaskSeconds } from '../apprenticeCore.js'
 
 const SOURCE_MODULE = '../../../src/core/actionOps'
 const VENDOR_FILE = 'actionOps'
@@ -108,6 +109,35 @@ actionRouter.post('/action', requireAuth, (req: Request, res: Response) => {
       return
     }
 
+    /*
+     * 道童差事(1.79.23):派活只写 apprentice_tasks 台账 + 本地分片,1.78.0 后进度不再
+     * 上传,云档的 apprentice.apprentices[].task 恒为 null —— 收割在本端点重跑 actionOps
+     * 时读到空任务,每趟都回 gone 并把台账删掉,层数与羁绊永远停在原值。这里在锁内按
+     * 服务端台账把在途任务补进云档再结算,开工时刻与台账同源,改本地钟也动不了。
+     */
+    if (body.kind === 'apprentice_claim' && typeof body.id === 'string' && body.id !== '') {
+      const uid = body.id.slice(0, 64)
+      const taskRow = await get<{ spec: string; started_at: number }>(
+        'SELECT spec, started_at FROM apprentice_tasks WHERE user_id = ? AND uid = ?',
+        [userId, uid]
+      )
+      if (taskRow !== undefined) {
+        const seconds = await apprenticeTaskSeconds(taskRow.spec)
+        if (seconds > 0) {
+          const apprSlice = sliceOf(data, 'apprentice')
+          const roster = Array.isArray(apprSlice.apprentices) ? apprSlice.apprentices : []
+          const mine = roster.find(x => isPlainObject(x) && x.uid === uid)
+          if (isPlainObject(mine)) {
+            mine.task = {
+              spec: taskRow.spec,
+              startAt: taskRow.started_at,
+              finishAt: taskRow.started_at + seconds * 1000
+            }
+          }
+        }
+      }
+    }
+
     const mod = await clientResolve()
     // 门派不进存档分片:服丹产速、战斗类动作的攻防血都吃门派加成,不递就比面板低一截
     const sect = await readSectState(userId, now)
@@ -145,19 +175,6 @@ actionRouter.post('/action', requireAuth, (req: Request, res: Response) => {
       return
     }
 
-    /*
-     * 差事收割的收尾(1.79.0):产出的账已在云档里结过,这里的在途表要把那一行删掉 ——
-     * 否则 `/apprentice/task/list` 会把它当成「服务端代派、本地还没收」的单再对齐回来,
-     * 同一趟差事就能反复收。删在落档之后、失败不影响已结的账(下一次 claim 会得到 gone)。
-     */
-    if (body.kind === 'apprentice_claim' && typeof body.id === 'string' && body.id !== '') {
-      try {
-        await run('DELETE FROM apprentice_tasks WHERE user_id = ? AND uid = ?', [userId, body.id.slice(0, 64)])
-      } catch {
-        // 表不在/锁冲突都不该让这次收割失败:产出已经在云档里了
-      }
-    }
-
     if (Object.keys(patches).length > 0) {
       await upsertByPk('saves', {
         user_id: userId,
@@ -173,6 +190,18 @@ actionRouter.post('/action', requireAuth, (req: Request, res: Response) => {
       } catch {
         // 快照复算失败不拦动作:下一次上传/心跳会按存档重算
       }
+    }
+
+    /*
+     * 差事收割的收尾(1.79.23):只有**真发过产出且云档已落库**才删在途账 —— gone /
+     * remainMs 也是 `ok:true`,旧版无条件删行会把「尚在差中」或「云档任务没对齐」的
+     * 单直接抹掉,下一拍客户端对齐不到、层数永远不涨;落库前删则 once 写档失败
+     * 就成了「账没了、奖也没发」。删在落库之后,失败留给下一拍重试。
+     */
+    const claimSucceeded =
+      body.kind === 'apprentice_claim' && isPlainObject(resolved.payload) && isPlainObject(resolved.payload.spoils)
+    if (claimSucceeded && typeof body.id === 'string' && body.id !== '') {
+      await run('DELETE FROM apprentice_tasks WHERE user_id = ? AND uid = ?', [userId, body.id.slice(0, 64)])
     }
 
     res.json({ ok: true, slices: patches, payload: resolved.payload ?? null })
