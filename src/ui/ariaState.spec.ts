@@ -118,7 +118,7 @@ describe('互斥选择钮 · 选中态要对读屏可见', () => {
       expect(readFileSync(file, 'utf-8'), `${file} 少了 ${needle}`).toContain(needle)
     }
   })
-
+})
 
 /**
  * 展开/收起钮必须带 aria-expanded。
@@ -194,4 +194,29 @@ describe('展开钮 · 状态要对读屏可见', () => {
     }
   })
 })
+
+/**
+ * 「回合耗尽而气血尚存」不是被击败 —— 战斗分析的角标不能写「败因」。
+ * 核心也算作 `playerHpPct > 0`(与 exploration 的「遁走 ≠ 身死」同判据),
+ * 正文另给「未分胜负」题首,不再按掉血占比逐项归败因。
+ */
+describe('战斗分析角标 · 遁走不等于败北', () => {
+  it('结局分类只在 core 一处,面板与战斗分析都读同一份', () => {
+    const combat = readFileSync('src/core/combat.ts', 'utf-8')
+    expect(combat, 'core 须导出唯一结局判据').toContain('export function battleOutcomeOf(')
+    expect(combat, '遁走判据须是 playerHpPct > 0').toContain('result.playerHpPct > 0')
+    const panel = readFileSync('src/components/adventure/BattleIntelPanel.vue', 'utf-8')
+    expect(panel, '面板须读 core 的结局分类').toContain('battleOutcomeOf(')
+    expect(panel, '面板不许再按余血自己判').not.toContain('playerHpPct > 0')
+    expect(panel, '角标写未胜').toContain("flee: '未胜'")
+    expect(panel, '战报行也按同一分类写词').toContain('OUTCOME_WORD[battleOutcomeOf(r)]')
+    const analysis = readFileSync('src/core/battleAnalysis.ts', 'utf-8')
+    expect(analysis, '分析面板须用同一分类拦下遁走').toContain("battleOutcomeOf(result) === 'flee'")
+    expect(analysis, '题首须写未分胜负').toContain('未分胜负')
+    // 遁走分支须排在「败于第 N 回合」之前:先拦下,才轮不到败因题首
+    const guardAt = analysis.indexOf('battleOutcomeOf(result)')
+    const defeatAt = analysis.indexOf('headline: `败于第')
+    expect(defeatAt, '找不到身死败局的题首').toBeGreaterThan(-1)
+    expect(guardAt, '遁走的拦截须在败局题首之前').toBeLessThan(defeatAt)
+  })
 })

@@ -232,10 +232,11 @@ async function applyEffect(effect: EventEffect, tier: number, opts: EventApplyOp
     case 'artifact': {
       const id = effect.id ?? randomDropArtifact(tier)
       if (!id) return null
-      // 1.58.1:法宝入档要服务端签发(登录玩家签发失败就不发),与装备同一条口径
+      // 1.58.1:法宝入档要服务端签发(登录玩家签发失败就不发),与装备同一条口径。
+      // 1.79.24:玩家不在场的自动结算(离线传 silent)不弹提示、不演仪典,与 equipment / pill / gongfa 同。
       const signed = await mintArtifacts([id])
       if (!signed.includes(id)) return null
-      const line = `获得 ${acquireArtifact(id, false, opts.autoEquipArtifact ?? true)}`
+      const line = `获得 ${acquireArtifact(id, opts.silent === true, opts.autoEquipArtifact ?? true)}`
       foldSession(undefined, undefined, 1)
       return line
     }

@@ -182,6 +182,7 @@
   import { useNow } from '@/composables/useNow'
   import { gameClock } from '@/composables/useGameClock'
   import { detectBuild } from '@/core/buildDetect'
+  import { battleOutcomeOf } from '@/core/combat'
   import { detectionAdaptation, enemyTraits, starsText, TRAIT_NAMES, type RegionEcology } from '@/core/buildAdvisor'
   import { isNemesis } from '@/core/worldMemory'
   import { enemyDef } from '@/data/enemies'
@@ -189,7 +190,7 @@
   import { sessionRecordText } from '@/ui/adventureText'
   import { srvOffsetMs } from '@/core/srvClock'
   import { COMBAT_LOG_TONE } from '@/ui/combatLogText'
-  import type { CombatLogEntry } from '@/types'
+  import type { CombatLogEntry, CombatResult } from '@/types'
   import ProgressBar from '@/components/common/ProgressBar.vue'
   import GameIcon from '@/components/common/GameIcon.vue'
   import BattleIntelPanel from '@/components/adventure/BattleIntelPanel.vue'
@@ -319,6 +320,12 @@
     pendingFrames.add(frame)
   }
 
+  /** 倒下样式只给真败北/真胜:遁走双方都没倒下,不给任何一侧上灰 */
+  function outcomeDefeated(r: Pick<CombatResult, 'win' | 'playerHpPct'>): 'p' | 'e' | null {
+    const o = battleOutcomeOf(r)
+    return o === 'win' ? 'e' : o === 'defeat' ? 'p' : null
+  }
+
   function playBattle(instant = false): void {
     const b = battle.value
     if (!b) return
@@ -331,7 +338,7 @@
       const last = entries[entries.length - 1]
       php.value = last?.php ?? 1
       ehp.value = last?.ehp ?? 1
-      defeated.value = b.result.win ? 'e' : 'p'
+      defeated.value = outcomeDefeated(b.result)
       return
     }
     displayed.value = []
@@ -344,7 +351,7 @@
       const entry = entries[idx]
       if (!entry) {
         stopPlayback()
-        defeated.value = b.result.win ? 'e' : 'p'
+        defeated.value = outcomeDefeated(b.result)
         return
       }
       displayed.value = [...displayed.value.slice(-99), entry]

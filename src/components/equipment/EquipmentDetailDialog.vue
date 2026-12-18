@@ -383,6 +383,7 @@
     () => {
       transferOpen.value = false
       closeAuto()
+      autoOpen.value = false
       decomposeArm.value = null
     }
   )

@@ -322,7 +322,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { usePlayerStore } from '@/stores/player'
   import { useAuthStore } from '@/stores/auth'
   import { useEndgameStore } from '@/stores/endgame'
@@ -441,6 +441,8 @@
   function openPrep(id: string): void {
     prepWorldId.value = id
     prepPact.value = null
+    // 奇门是这一次出发的选择,不能沿用上一次留下的门
+    prepGate.value = null
   }
 
   // ---- 进行中远征 ----
@@ -530,6 +532,8 @@
   }
 
   async function pickNode(i: 0 | 1): Promise<void> {
+    // 点选路线即视作离开「中道而返」的二步确认,关窗/换动作都不留确认残态。
+    abandonConfirm.value = false
     const title = titleOfRun()
     const r = await runActionAwait<StepOutcome | null>('expedition_node', { index: i }, () => chooseRouteNode(i))
     if (!r.ok) {
@@ -540,6 +544,8 @@
   }
 
   async function fightBoss(): Promise<void> {
+    // 同上:决战不再沿用上一次的二步确认态。
+    abandonConfirm.value = false
     const title = titleOfRun()
     const r = await runActionAwait<StepOutcome | null>('expedition_guardian', {}, () => challengeGuardian())
     if (!r.ok) {
@@ -556,4 +562,11 @@
     const r = await runActionAwait('expedition_abandon', {}, () => abandonExpedition())
     if (!r.ok) useUiStore().toast(r.reason ?? '退不出来', 'warn')
   }
+  // 新一趟远征开始 / 结束都撤销「中道而返」确认态,不串到下一趟
+  watch(
+    () => endgame.worldRun,
+    () => {
+      abandonConfirm.value = false
+    }
+  )
 </script>

@@ -41,6 +41,116 @@ describe('历练公共写入边界', () => {
     expect(a.session).toBeNull()
   })
 
+  /**
+   * 战报跨会话留存是为了收兵后还能读最后一战;但新一程出发时,
+   * CombatPanel 挂载即取 lastBattle,上一程战报会被铺成这一程的战事。
+   */
+  it('新一程开始会清掉上一程战报;收兵本身仍留着它', () => {
+    const a = useAdventureStore()
+    const battle = {
+      enemyName: '旧敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 900
+    } as never
+    a.setSession(session({ startedAt: 1000 }))
+    a.recordBattle(battle)
+    a.setSession(null)
+    expect(a.lastBattle, '收兵后战报仍该能看到').toEqual(battle)
+
+    a.setSession(session({ startedAt: 2000 }))
+    expect(a.lastBattle, '新一程不该继承上一程战报').toBeNull()
+  })
+
+  it('同一程内更新会话(战斗记账 / 际遇结算)不清本程战报', () => {
+    const a = useAdventureStore()
+    a.setSession(session({ startedAt: 1000 }))
+    const battle = {
+      enemyName: '本程之敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 1500
+    } as never
+    a.recordBattle(battle)
+    a.setSession({ ...session({ startedAt: 1000 }), wins: 1 })
+    expect(a.lastBattle, '同程更新不该清掉刚打完的战报').toEqual(battle)
+  })
+
+  it('同一毫秒结束再开一程也换新身份:靠会话 id 清旧战报,不靠出发时刻', () => {
+    const a = useAdventureStore()
+    const first = session({ id: 's1', startedAt: 1000 })
+    a.setSession(first)
+    a.recordBattle({
+      enemyName: '上一程之敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 1000
+    } as never)
+    // 同一毫秒再开一程:startedAt 相同,但 id 不同
+    a.setSession(session({ id: 's2', startedAt: 1000 }))
+    expect(a.lastBattle, '同一毫秒换程也须清掉上一程战报').toBeNull()
+  })
+
+  it('时钟回拨:本程战报 at 早于 startedAt 仍按会话 id 保留,不被当成上一程', () => {
+    const a = useAdventureStore()
+    a.setSession(session({ id: 's1', startedAt: 1000 }))
+    a.recordBattle({
+      enemyName: '本程之敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 500 // 时钟回拨:at 早于 startedAt
+    } as never)
+    expect(a.lastBattle?.sessionId, 'recordBattle 须记下归属').toBe('s1')
+    a.sanitize()
+    expect(a.lastBattle, '按身份判定,时钟回拨不该误清本程战报').not.toBeNull()
+  })
+
+  it('没有会话 id 的旧档:startedAt 无效时无法证明战报属于本程,整份清掉', () => {
+    const a = useAdventureStore()
+    a.$patch({
+      session: session({ id: undefined as never, startedAt: Number.NaN as never }),
+      lastBattle: {
+        enemyName: '上一程旧敌',
+        enemyIcon: 'sword',
+        isBoss: false,
+        result: { win: true, log: [] },
+        at: 1500
+      } as never
+    })
+    a.sanitize()
+    expect(a.lastBattle, '出发时刻坏了却留着旧战报:会当成这一程的').toBeNull()
+  })
+
+  it('读档自愈清掉早于当前会话出发时刻的残留战报,本程内的照留', () => {
+    const a = useAdventureStore()
+    const old = {
+      enemyName: '上一程旧敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 500
+    } as never
+    const cur = {
+      enemyName: '本程之敌',
+      enemyIcon: 'sword',
+      isBoss: false,
+      result: { win: true, log: [] },
+      at: 1500
+    } as never
+    a.setSession(session({ startedAt: 1000 }))
+    a.lastBattle = old
+    a.sanitize()
+    expect(a.lastBattle, '早于本程出发的残留战报该清掉').toBeNull()
+
+    a.lastBattle = cur
+    a.sanitize()
+    expect(a.lastBattle, '本程内的战报不该被误清').not.toBeNull()
+  })
+
   it('unlock/markCleared/markRevived 只认区域目录', () => {
     const a = useAdventureStore()
     expect(a.unlock('ghost')).toBe(false)
