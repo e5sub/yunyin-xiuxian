@@ -25,3 +25,9 @@ describe('坊市悬赏板 · 募丹境界可达', () => {
     expect(high.size).toBeGreaterThan(low.size)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_bountyService from '@/core/bountyService'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 bountyService.ts:80 的坏值守卫', () => { const now = Date.now(); expect(MUT_bountyService.bountyRemainingSec(now - 1e9, now)).toBe(0) })
+})

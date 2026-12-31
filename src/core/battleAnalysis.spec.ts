@@ -121,3 +121,9 @@ describe('战斗分析', () => {
     })
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_battleAnalysis from '@/core/battleAnalysis'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 battleAnalysis.ts:66 的坏值守卫', () => { expect(MUT_battleAnalysis.foeOriginRow({ parts: [], ratio: 1, damageBonus: 0, damageReduction: 0 } as never)).toEqual({ label: '敌之加成', value: '无' }) })
+})

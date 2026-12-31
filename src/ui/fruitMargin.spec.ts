@@ -160,3 +160,9 @@ describe('道果边际 · 四、界面接上了', () => {
     expect(FURNACE, '段数应读 MARGIN_PIPS 而非写死 6').toContain('v-for="n in MARGIN_PIPS"')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_fruitMargin from '@/ui/fruitMargin'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 fruitMargin.ts:85 的坏值守卫', () => { expect(MUT_fruitMargin.marginCurve(-3, 8)).toEqual(MUT_fruitMargin.marginCurve(0, 8)) })
+})

@@ -233,3 +233,11 @@ describe('图鉴 · 装备见闻只认模板表里的 id', () => {
     expect(l.equipSeen('w_zhuqing'), '表内的条目一字不动').toEqual({ q: 3, t: 5, u: 1 })
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_lore from '@/stores/lore'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 lore.ts:201 的坏值守卫', () => { setActivePinia(createPinia()); const l = MUT_lore.useLoreStore(); const k = 'flame' as const; l.$patch({ skillExp: { [k]: -5 } }); l.sanitize(); expect(l.skillExp[k]).toBe(0) })
+  it('漏网点 lore.ts:252 的坏值守卫', () => { setActivePinia(createPinia()); const l = MUT_lore.useLoreStore(); l.$patch({ equipLore: { w_zhuqing: { q: -3, t: -2, u: 0 } } }); l.sanitize(); expect(l.equipLore['w_zhuqing']).toEqual({ q: 0, t: 0, u: 0 }) })
+  it('漏网点 lore.ts:253 的坏值守卫', () => { setActivePinia(createPinia()); const l = MUT_lore.useLoreStore(); l.$patch({ equipLore: { w_zhuqing: { q: -3, t: -2, u: 0 } } }); l.sanitize(); expect(l.equipLore['w_zhuqing']!.t).toBe(0) })
+})

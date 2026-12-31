@@ -83,3 +83,11 @@ describe('自动重铸 · 结账提示', () => {
     expect(texts, '不该同时报「无可重铸」').not.toContain('无可重铸')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 useAutoReforge.ts:43 的坏值守卫', () => { setActivePinia(createPinia()); expect(useAutoReforge().affixOptions.value).toEqual([]) })
+  it('漏网点 useAutoReforge.ts:70 的坏值守卫', () => { setActivePinia(createPinia()); expect(useAutoReforge().autoMaxCost.value).toBeNull() })
+  it('漏网点 useAutoReforge.ts:79 的坏值守卫', () => { setActivePinia(createPinia()); expect(useAutoReforge().autoMaxGap.value).toBeNull() })
+})

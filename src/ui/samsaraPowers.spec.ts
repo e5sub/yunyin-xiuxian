@@ -152,3 +152,9 @@ describe('宿慧能力 · 四、界面接上了', () => {
     expect(POWER_KIND_LABEL.standing).toBeTruthy()
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_samsaraPowers from '@/ui/samsaraPowers'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 samsaraPowers.ts:41 的坏值守卫', () => { expect(MUT_samsaraPowers.samaraPowers(-3)).toEqual(MUT_samsaraPowers.samaraPowers(0)) })
+})

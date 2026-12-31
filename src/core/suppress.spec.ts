@@ -956,3 +956,10 @@ describe('镇压收益 · 繁荣度只认 worldAt', () => {
     void resources
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_suppress from '@/core/suppress'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 suppress.ts:440 的坏值守卫', () => { setActivePinia(createPinia()); const p = usePlayerStore(); p.suppressedSince['bogus_region'] = Date.now(); expect(MUT_suppress.memorialLine('bogus_region', p)).toBeNull() })
+  it('漏网点 suppress.ts:314 的坏值守卫', async () => { setActivePinia(createPinia()); usePlayerStore().suppressedRegions = []; await expect(MUT_suppress.settleSuppressedRegions(0)).resolves.toBeNull() })
+})

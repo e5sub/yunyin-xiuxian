@@ -718,3 +718,9 @@ describe('format · 有限极大值也不许印脏串', () => {
     expect(cnNumber(10000)).not.toMatch(/[零一二三四五六七八九十百千]/)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_format from '@/utils/format'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 format.ts:279 的坏值守卫', () => { expect(MUT_format.formatDuration(-5)).toBe(MUT_format.formatDuration(0)) })
+})

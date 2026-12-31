@@ -184,3 +184,11 @@ describe('秘境形制 · 四、界面接上了', () => {
     }
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_realmMark from '@/ui/realmMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 realmMark.ts:56 的坏值守卫', () => { expect(MUT_realmMark.realmMark({ ...SECRET_REALMS[0], healBetweenPct: Number.NaN } as never).label).toContain('不明') })
+  it('漏网点 realmMark.ts:34 的坏值守卫', () => { expect(MUT_realmMark.healPosOf({ healBetweenPct: -999 })).toBe(0) })
+  it('漏网点 realmMark.ts:42 的坏值守卫', () => { expect(MUT_realmMark.gainOf({ rewardMult: -999 })).toBe(0) })
+})

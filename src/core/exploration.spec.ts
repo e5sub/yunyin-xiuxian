@@ -1141,3 +1141,9 @@ describe('历练 · 到期优先于待处理事件', () => {
     nowSpy.mockRestore()
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_exploration from '@/core/exploration'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 exploration.ts:477 的坏值守卫', () => { expect(MUT_exploration.exploreBattleGapSec(-5)).toBe(MUT_exploration.exploreBattleGapSec(0)) })
+})

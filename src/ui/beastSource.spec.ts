@@ -132,3 +132,9 @@ describe('灵兽来源 · 四、与到账数值同源', () => {
     expect(block('.beast-src-pips--soothe i.on')).toContain('gold-ink')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_beastSource from '@/ui/beastSource'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 beastSource.ts:37 的坏值守卫', () => { expect(MUT_beastSource.beastSources(0, -0.3).soothePct).toBe(0) })
+})

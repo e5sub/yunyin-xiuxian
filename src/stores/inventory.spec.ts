@@ -1002,3 +1002,10 @@ describe('行囊 · equipSet 整图装配裁决', () => {
     expect(inv.equipped.weapon).toBeUndefined()
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_inventory from '@/stores/inventory'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 inventory.ts:392 的坏值守卫', () => { setActivePinia(createPinia()); const inv = MUT_inventory.useInventoryStore(); const before = inv.equipped; expect(inv.equip('u_none', 'weapon')).toBe(false); expect(inv.equipped).toEqual(before) })
+  it('漏网点 inventory.ts:457 的坏值守卫', () => { setActivePinia(createPinia()); const inv = MUT_inventory.useInventoryStore(); inv.artifacts = []; inv.equippedArtifacts = []; expect(inv.addArtifact('af_muyu')).toBe(true); expect(inv.equippedArtifacts).toEqual(['af_muyu']) })
+})

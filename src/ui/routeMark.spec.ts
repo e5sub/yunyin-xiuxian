@@ -149,3 +149,9 @@ describe('路线形制 · 四、界面接上了', () => {
     expect(block('.route-weight'), '份量条须 pointer-events: none').toContain('pointer-events: none')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_routeMark from '@/ui/routeMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 routeMark.ts:64 的坏值守卫', () => { expect(MUT_routeMark.routeWeightOf(Number.POSITIVE_INFINITY)).toBe('light') })
+})

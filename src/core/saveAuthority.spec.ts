@@ -726,3 +726,18 @@ describe('数值权威化 · 修为增量收口(1.74.6)', () => {
     expect(report.corrections.some(c => c.path === 'player.exp')).toBe(false)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_saveAuthority from '@/core/saveAuthority'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 saveAuthority.ts:305 的坏值守卫', () => { const base = baseSave(); const r = run({ ...baseSave() }, { prev: base, prevRealmIndex: -3 }); expect(r.corrections).toEqual([]) })
+  it('漏网点 saveAuthority.ts:461 的坏值守卫', () => { const prev = baseSave(); const next = baseSave(); expect(run(next, { prev, elapsedMs: -1000 }).corrections).toEqual([]) })
+  it('漏网点 saveAuthority.ts:556 的坏值守卫', () => { const next = { ...baseSave(), resources: { ...(baseSave().resources as object), dust: 1e9 } }; expect(run(next, { creditDust: -5 }).corrections).toEqual(run(next, { creditDust: 0 }).corrections) })
+  it('漏网点 saveAuthority.ts:558 的坏值守卫', () => { const next = { ...baseSave(), resources: { ...(baseSave().resources as object), ore: 999 } }; const res = MUT_saveAuthority.enforceSaveAuthority({ prev: baseSave(), next, prevRealmIndex: 0, elapsedMs: DAY_MS, pendingSpend: { ore: 1e9 } } as never); expect(res!.corrections.find(c => c.path === 'resources.ore')!.after).toBeGreaterThanOrEqual(0) })
+  it('漏网点 saveAuthority.ts:576 的坏值守卫', () => { const mk = (donated: number) => { const next = baseSave(); (next.resources as Record<string, unknown>).herbByGrade = { 1: 1e9, 2: 0, 3: 0, 4: 0, 5: 0 }; return MUT_saveAuthority.enforceSaveAuthority({ prev: baseSave(), next, prevRealmIndex: 0, elapsedMs: DAY_MS, pendingSpend: { herb: { 1: donated } } } as never)!.corrections }; expect(mk(-100)).toEqual(mk(0)) })
+  it('漏网点 saveAuthority.ts:577 的坏值守卫', () => { const next = baseSave(); (next.resources as Record<string, unknown>).herbByGrade = { 1: 1e9, 2: 0, 3: 0, 4: 0, 5: 0 }; const res = MUT_saveAuthority.enforceSaveAuthority({ prev: baseSave(), next, prevRealmIndex: 0, elapsedMs: DAY_MS, pendingSpend: { herb: { 1: 1e9 } } } as never); expect((res!.corrections.find(c => c.path === 'resources.herbByGrade')!.after as number[])[1]).toBe(0) })
+  it('漏网点 saveAuthority.ts:616 的坏值守卫', () => { const seed = () => ({ ...baseSave(), player: { major: 9, sub: 0, exp: { m: 4, e: 1 } }, endgame: { daoSource: 1e9 } }); expect(run(seed(), { prev: seed(), prevRealmIndex: 900, elapsedMs: DAY_MS, creditDao: -5 }).corrections).toEqual(run(seed(), { prev: seed(), prevRealmIndex: 900, elapsedMs: DAY_MS, creditDao: 0 }).corrections) })
+  it('漏网点 saveAuthority.ts:677 的坏值守卫', () => { const next = { ...baseSave(), player: { major: 0, sub: 0, exp: { m: 4, e: 1 }, reincarnation: { count: 0 } } }; const r = run(next, { prevRebirths: -3 }); expect(r.corrections).toEqual([]) })
+  it('漏网点 saveAuthority.ts:679 的坏值守卫', () => { const prev = { ...baseSave(), player: { major: 0, sub: 0, exp: { m: 4, e: 1 }, reincarnation: { count: -3 } } }; const next = { ...baseSave(), player: { major: 0, sub: 0, exp: { m: 4, e: 1 }, reincarnation: { count: 1 } } }; const r = run(next, { prev }); expect(r.corrections).toEqual([]) })
+  it('漏网点 saveAuthority.ts:681 的坏值守卫', () => { const next = { ...baseSave(), player: { major: 0, sub: 0, exp: { m: 4, e: 1 }, reincarnation: { count: -3 } } }; const r = run(next, { prev: baseSave() }); expect(r.corrections).toEqual([]) })
+})

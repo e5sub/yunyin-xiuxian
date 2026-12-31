@@ -171,3 +171,9 @@ describe('道童形制 · 四、界面接上了', () => {
     expect(ranks.size, '道童只用一个品阶,判据形同虚设').toBeGreaterThan(1)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_apprenticeMark from '@/ui/apprenticeMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 apprenticeMark.ts:42 的坏值守卫', () => { expect(MUT_apprenticeMark.apprenticeMark(1, -3)).toEqual(MUT_apprenticeMark.apprenticeMark(1, 0)) })
+})

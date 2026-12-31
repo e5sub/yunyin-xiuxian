@@ -707,3 +707,9 @@ describe('秘境 · 携带气血上下限对称', () => {
     expect(carriedHpAfter(0.4, -0.1)).toBeCloseTo(0.3)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_secretRealm from '@/core/secretRealm'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 secretRealm.ts:279 的坏值守卫', async () => { setActivePinia(createPinia()); usePlayerStore().secretRealm = null; await expect(MUT_secretRealm.fightSecretLayer()).resolves.toBeNull() })
+})

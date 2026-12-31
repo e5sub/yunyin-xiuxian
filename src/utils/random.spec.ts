@@ -25,3 +25,10 @@ describe('随机服务 · 取的永远是一项真东西', () => {
     expect(rng.weighted([{ w: 1 }, { w: 1 }], x => x.w)).toEqual({ w: 1 })
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_random from '@/utils/random'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 random.ts:56 的坏值守卫', () => { const r = new MUT_random.RandomService(MUT_random.mulberry32(7)); const xs = [{ w: -5 }, { w: 3 }, { w: -1 }]; for (let i = 0; i < 20; i++) expect(r.weighted(xs, x => x.w)).toBe(xs[1]) })
+  it('漏网点 random.ts:60 的坏值守卫', () => { const r = new MUT_random.RandomService(MUT_random.mulberry32(9)); const xs = [{ w: -5 }, { w: 3 }, { w: -1 }]; for (let i = 0; i < 20; i++) expect(r.weighted(xs, x => x.w)).toBe(xs[1]) })
+})

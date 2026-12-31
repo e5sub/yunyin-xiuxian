@@ -508,3 +508,10 @@ describe('自动结算法宝不弹 toast', () => {
     expect(ui.toasts.some(t => t.text.includes('获得法宝')), '亲手选时该有回执').toBe(true)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_eventEngine from '@/core/eventEngine'
+import { useAuthStore } from '@/stores/auth'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 eventEngine.ts:238 的坏值守卫', async () => { setActivePinia(createPinia()); useAuthStore().$patch({ token: 't', userId: 1 }); const before = JSON.stringify(useInventoryStore().artifacts); const def = { id: 'ev_test_unsigned', title: '测试', text: '', tags: ['general'], weight: 1, choices: [{ label: '拿', outcomes: [{ weight: 1, text: '得了件法宝', effects: [{ type: 'artifact', id: 'af_muyu' }] }] }] }; const res = await MUT_eventEngine.resolveEventChoice(def as never, 0, 0); expect(res.lines.some(l => l.includes('获得'))).toBe(false); expect(JSON.stringify(useInventoryStore().artifacts)).toBe(before) })
+})

@@ -85,3 +85,10 @@ describe('器魂 · 厚度的代价落在敌人判定上', () => {
     }
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_soulForge from '@/core/soulForge'
+import { createPinia, setActivePinia } from 'pinia'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 soulForge.ts:43 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_soulForge.refineSoul({ templateId: 'ghost', quality: 'mortal', tier: 1, level: 0, affixes: [] } as never)).toBeNull() })
+})

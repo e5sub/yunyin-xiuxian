@@ -202,3 +202,10 @@ describe('功法参悟边界(comprehendGongfa)', () => {
     expect(res.page).toBe(1000)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_gongfaService from '@/core/gongfaService'
+import { usePlayerStore } from '@/stores/player'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 gongfaService.ts:41 的坏值守卫', () => { setActivePinia(createPinia()); usePlayerStore().major = -10; expect(MUT_gongfaService.learnRandomGongfa()).toBeNull() })
+})

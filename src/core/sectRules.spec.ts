@@ -633,3 +633,9 @@ describe('门派绝学(1.74.1)', () => {
     expect(none.damageBonus ?? 0).toBe(0)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_sectRules from '@/core/sectRules'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 sectRules.ts:480 的坏值守卫', () => { const base = { build: [], buildings: {} }; const r = MUT_sectRules.settleBuild(base as never, 1_700_000_000_000); expect(r.state).toBe(base) })
+})

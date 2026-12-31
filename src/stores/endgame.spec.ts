@@ -1473,3 +1473,14 @@ describe('远征战报 · 敌方名长度上界', () => {
     expect(r?.rows[1]?.foeName, '正常敌方名被误伤').toBe('赤炎虎')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_endgame from '@/stores/endgame'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 endgame.ts:164 的坏值守卫', () => { setActivePinia(createPinia()); const e = MUT_endgame.useEndgameStore(); const w = celestialWorldDef('chiyan')!; e.$patch({ voidWorld: { ...w, id: 'void', guardian: { ...w.guardian, skills: 'bad' } } as never }); e.sanitize(); expect(e.voidWorld).toBeNull() })
+  it('漏网点 endgame.ts:742 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_endgame.useEndgameStore().equipSoul('bogus_uid')).toBe(false) })
+  it('漏网点 endgame.ts:187 的坏值守卫', () => { setActivePinia(createPinia()); const e = MUT_endgame.useEndgameStore(); e.$patch({ voidWorld: { id: 'void', name: '虚', seal: '印', ruleText: [], foes: [], routes: [] } }); e.sanitize(); expect(e.voidWorld).toBeNull() })
+  it('漏网点 endgame.ts:689 的坏值守卫', () => { setActivePinia(createPinia()); const e = MUT_endgame.useEndgameStore(); const many = Array.from({ length: 200 }, (_, i) => ({ uid: 's' + i, type: 'fengmang' as const, grade: 0, fromName: '' })); e.$patch({ souls: many, equippedSouls: many.slice(0, 65).map(s => s.uid) }); e.sanitize(); expect(e.souls.length).toBe(65) })
+  it('漏网点 endgame.ts:730 的坏值守卫', () => { setActivePinia(createPinia()); const e = MUT_endgame.useEndgameStore(); e.addSoul({ uid: 's_neg', type: 'fengmang', grade: -3, fromName: '' } as never); expect(e.souls.find(s => s.uid === 's_neg')!.grade).toBe(0) })
+  it('漏网点 endgame.ts:777 的坏值守卫', () => { setActivePinia(createPinia()); const e = MUT_endgame.useEndgameStore(); e.$patch({ daoSource: -10 }); e.addDaoSource(4); expect(e.daoSource).toBe(0) })
+})

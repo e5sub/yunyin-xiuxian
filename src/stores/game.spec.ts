@@ -128,3 +128,11 @@ describe('建号「逆天改命」不限次', () => {
     expect(game.started, '合法 true 修形后保持开局').toBe(true)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_game from '@/stores/game'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 game.ts:44 的坏值守卫', () => { setActivePinia(createPinia()); const g = MUT_game.useGameStore(); g.$patch({ saveVersion: -3 }); g.sanitize(); expect(g.saveVersion).toBe(0) })
+  it('漏网点 game.ts:47 的坏值守卫', () => { setActivePinia(createPinia()); const g = MUT_game.useGameStore(); g.$patch({ createdAt: -1000 }); g.sanitize(); expect(g.createdAt).toBe(0) })
+  it('漏网点 game.ts:48 的坏值守卫', () => { setActivePinia(createPinia()); const g = MUT_game.useGameStore(); g.$patch({ lastActiveAt: -1000 }); g.sanitize(); expect(g.lastActiveAt).toBe(0) })
+})

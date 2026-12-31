@@ -53,3 +53,9 @@ describe('副席:辅修与秘术各算各的账', () => {
     expect(canSeat([], SUB_A, Number.NaN), 'NaN 席面不许当成无限').toBe(false)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_gongfaSeats from '@/core/gongfaSeats'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 gongfaSeats.ts:18 的坏值守卫', () => { expect(MUT_gongfaSeats.seatCapOf(SUB_A, -3)).toBe(0) })
+})

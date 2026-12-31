@@ -145,8 +145,11 @@ const CORE_STORE_SITES = 298;
  * inventory store 的真账,不打真 store 测不出「换下的旧件当轮化尘」这条次序判据。
  * 1.75.0(+1,136 → 137):advanceResolve.spec —— 从分片水合再推进再 diff,判据就是
  * 「水合后的 store 数值变了多少」,不开真 pinia 测不出来(与 breakthroughResolve 同构)。
+ * 1.79.23(+2,138 → 140):全库变异扫描补网新增 craftability.spec 与 soulForge.spec
+ * 两个真 Pinia 判据 —— 炼器可行性与器魂锻造都直接读 inventory/resources/endgame
+ * 的真账,不打真 store 测不出「坏值守卫改坏后账是否仍自洽」。
  */
-const CORE_PINIA_SPECS = 138;
+const CORE_PINIA_SPECS = 140;
 
 function sources(dir: string): { name: string; text: string }[] {
   return readdirSync(dir)

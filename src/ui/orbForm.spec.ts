@@ -196,3 +196,10 @@ describe('法球形制 · 二、组件接上了', () => {
     expect(CSS).toContain('.reduce-motion *')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_orbForm from '@/ui/orbForm'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 orbForm.ts:93 的坏值守卫', () => { expect(MUT_orbForm.orbDashOffset(Number.POSITIVE_INFINITY)).toBe(MUT_orbForm.ORB_PROGRESS_CIRCUMFERENCE) })
+  it('漏网点 orbForm.ts:94 的坏值守卫', () => { expect(MUT_orbForm.orbDashOffset(-0.5)).toBe(MUT_orbForm.ORB_PROGRESS_CIRCUMFERENCE) })
+})

@@ -373,3 +373,10 @@ describe('合成成功率 · 越界输入被钳住', () => {
   })
 
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_craftability from '@/core/craftability'
+import { createPinia, setActivePinia } from 'pinia'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 craftability.ts:167 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_craftability.craftability('bogus_pill')).toBeNull() })
+})

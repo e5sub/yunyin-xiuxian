@@ -1114,3 +1114,9 @@ describe('坊市 · 寄卖条数封顶', () => {
     expect(toNum(resources.spiritStone), '凭空多送了灵石 —— 坏档条数又被当成真的了').toBeLessThan(2e11)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_market from '@/stores/market'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 market.ts:345 的坏值守卫', async () => { setActivePinia(createPinia()); usePlayerStore().major = -1; const m = MUT_market.useMarketStore(); useResourcesStore().spiritStone = gn(1e9); seedStock([{ kind: 'equipment', idx: 0, tier: 0, minQualityRank: 0, price: { m: 1, e: 0 }, sold: false }]); await expect(m.buy(0)).resolves.toBe('expired') })
+})

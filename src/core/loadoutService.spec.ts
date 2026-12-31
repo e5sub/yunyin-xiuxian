@@ -215,3 +215,9 @@ describe('构筑快照 · 副席:辅修与秘术各算各的账', () => {
     expect(last).toContain('槽位不足')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_loadoutService from '@/core/loadoutService'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 loadoutService.ts:62 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_loadoutService.applyLoadout('nonexistent')).toBe(false) })
+})

@@ -119,3 +119,9 @@ describe('契约形制 · 三、样式与两处界面', () => {
     expect(EXPED, '契纹应 aria-hidden').toMatch(/pact-crest[\s\S]{0,200}aria-hidden="true"/)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_pactMark from '@/ui/pactMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 pactMark.ts:50 的坏值守卫', () => { expect(MUT_pactMark.pactWeightOf(Number.POSITIVE_INFINITY)).toBe('light') })
+})

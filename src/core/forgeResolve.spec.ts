@@ -358,3 +358,11 @@ describe('炼器裁决 · 一键强化', () => {
     expect(res.items).toEqual([])
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_forgeResolve from '@/core/forgeResolve'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 forgeResolve.ts:204 的坏值守卫', () => { expect(MUT_forgeResolve.rebuildEquipFromLedgerState('u1', { templateId: 'w_zhuqing', quality: 'mortal', tier: 1, level: 0, affixes: [null] })).toBeNull() })
+  it('漏网点 forgeResolve.ts:461 的坏值守卫', () => { expect(MUT_forgeResolve.resolveForgeFromSlices(null, { op: 'reforge', uid: 'u1' })).toBeNull() })
+  it('漏网点 forgeResolve.ts:170 的坏值守卫', () => { const op = MUT_forgeResolve.parseForgeOp({ op: 'autoReforge', uid: 'e1', targets: [{ affixId: 'atk3', minRoll: -0.5 }] }); expect(op).toEqual({ op: 'autoReforge', uid: 'e1', targets: [{ affixId: 'atk3', minRoll: 0 }], maxRolls: 1 }) })
+})

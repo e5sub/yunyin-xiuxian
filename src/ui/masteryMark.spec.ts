@@ -203,3 +203,10 @@ describe('满级标记 · 状态词只有一份出处', () => {
     expect(PANEL, 'title 该读 artifactCapToast()').toContain('artifactCapToast()')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_masteryMark from '@/ui/masteryMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 masteryMark.ts:52 的坏值守卫', () => { expect(MUT_masteryMark.upgradeMark(1, -2)).toEqual({ level: 0, cap: 0, maxed: false, toMax: 0 }) })
+  it('漏网点 masteryMark.ts:53 的坏值守卫', () => { expect(MUT_masteryMark.upgradeMark(-3, 5)).toEqual({ level: 0, cap: 5, maxed: false, toMax: 5 }) })
+})

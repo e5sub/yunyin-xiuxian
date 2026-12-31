@@ -53,3 +53,9 @@ describe('灵兽性格(personality)', () => {
     expect(petDef('pet_qingyu')?.personality).toBe('greedy')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_petPersonality from '@/core/petPersonality'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 petPersonality.ts:42 的坏值守卫', () => { expect(MUT_petPersonality.personalityEffects('bogus_pet')).toEqual({ exploreDurMult: 1, dangerMult: 1, dropLuck: 0, lossReduction: 0 }) })
+})

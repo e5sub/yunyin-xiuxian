@@ -150,3 +150,9 @@ describe('道友提示尾巴', () => {
     expect(dungeonShareTail(undefined)).toBe('')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_bossStatus from '@/ui/bossStatus'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 bossStatus.ts:62 的坏值守卫', () => { expect(MUT_bossStatus.hpSharePct({ m: -1, e: 0 }, { m: 1, e: 0 })).toBe(0) })
+})

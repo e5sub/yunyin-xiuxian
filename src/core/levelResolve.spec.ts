@@ -473,3 +473,11 @@ describe('升级裁决 · 无头水合', () => {
     expect(out.detail.kind === 'building' && out.detail.to).toBe(buildingDef('array')!.maxLevel)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_levelResolve from '@/core/levelResolve'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 levelResolve.ts:207 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_levelResolve.buildingUpgradeQuote('bogus' as never).can).toBe(false) })
+  it('漏网点 levelResolve.ts:572 的坏值守卫', () => { expect(MUT_levelResolve.resolveLevelFromSlices(null, { op: 'veinInvest', id: 'x' })).toBeNull() })
+  it('漏网点 levelResolve.ts:647 的坏值守卫', () => { expect(() => MUT_levelResolve.applyLevelSlices(undefined)).not.toThrow() })
+})

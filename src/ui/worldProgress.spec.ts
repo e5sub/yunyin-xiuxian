@@ -145,3 +145,10 @@ describe('界域进度 · 四、坏值与界面', () => {
     }
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_worldProgress from '@/ui/worldProgress'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 worldProgress.ts:32 的坏值守卫', () => { expect(MUT_worldProgress.worldProgress(-3)).toEqual(MUT_worldProgress.worldProgress(0)) })
+  it('漏网点 worldProgress.ts:54 的坏值守卫', () => { expect(MUT_worldProgress.realmTotals(-3)).toEqual(MUT_worldProgress.realmTotals(0)) })
+})

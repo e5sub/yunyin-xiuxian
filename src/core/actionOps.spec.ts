@@ -428,3 +428,11 @@ describe('动作结算 · 祭炼位与出战灵兽(1.79.24)', () => {
     expect(unowned!.patches).toEqual({})
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_actionOps from '@/core/actionOps'
+import { localDayNum } from '@/utils/time'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 actionOps.ts:558 的坏值守卫', async () => { const s = save(); s.endgame = { autoRunDay: localDayNum(Date.now()), autoRunCount: 5 }; const r = await MUT_actionOps.resolveActionFromSlices(s, { kind: 'expedition_auto' }, { now: NOW }); expect(r!.ok).toBe(false); expect(r!.reason).toBe('今日全自动次数已尽') })
+  it('漏网点 actionOps.ts:627 的坏值守卫', async () => { await expect(MUT_actionOps.resolveActionFromSlices(null, { kind: 'pill_use' }, { now: NOW })).resolves.toBeNull() })
+})

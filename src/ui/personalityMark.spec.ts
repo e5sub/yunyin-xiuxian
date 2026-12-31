@@ -147,3 +147,9 @@ describe('性格倾向 · 四、界面接上了', () => {
     expect(tpl, '模板里反复调 personalityMark,既慢又难读').not.toContain('personalityMark(def!')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_personalityMark from '@/ui/personalityMark'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 personalityMark.ts:48 的坏值守卫', () => { expect(MUT_personalityMark.tiltsOf({ exploreDurMult: Number.POSITIVE_INFINITY, dangerMult: Number.NEGATIVE_INFINITY, dropLuck: Number.NaN, lossReduction: Number.POSITIVE_INFINITY })).toEqual({ duration: 'flat', danger: 'flat', luck: 'flat', guard: 'flat' }) })
+})

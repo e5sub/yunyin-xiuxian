@@ -405,3 +405,10 @@ describe('① 劫型派生 · 天时种子散列', () => {
     }
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_tribulationDecision from '@/core/tribulationDecision'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 tribulationDecision.ts:403 的坏值守卫', () => { expect(MUT_tribulationDecision.buildTribulationPlan(1, { shieldOnStart: 0.9, regenPerRound: 0.2, tribulationResist: 0.9 }, 'thunder', { shieldRestore: 1, healRestore: 1, frontLoadEase: 1, burstTierBonus: 1, reductionToResist: 1 } as never, 1, { resist: 100, guard: 100 } as never).risks).toEqual(['未见破绽']) })
+  it('漏网点 tribulationDecision.ts:219 的坏值守卫', () => { expect(MUT_tribulationDecision.waveMultiplier(tribulationDef('heavyrush'), 1, 5, { frontLoadEase: -1 } as never)).toBe(MUT_tribulationDecision.waveMultiplier(tribulationDef('heavyrush'), 1, 5)) })
+})

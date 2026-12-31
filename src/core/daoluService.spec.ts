@@ -596,3 +596,10 @@ describe('人缘册 · 深度从关系现算', () => {
   })
 
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_daoluService from '@/core/daoluService'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 daoluService.ts:456 的坏值守卫', () => { setActivePinia(createPinia()); const p = usePlayerStore(); p.setBond({ daoluId: 'dl_qingli', stage: 'confidant', fate: 50, trust: 60, accord: 60, shared: 1, metAt: 1, fallen: false, doneEvents: [], pendingEventId: null, opportunities: 0, intent: { daoluId: 'dl_qingli', line: '试探', ripeness: 0, sparks: [], raised: 0, responses: [], settled: false }, intentPending: false } as never); expect(MUT_daoluService.speakIntent()).toBeNull() })
+  it('漏网点 daoluService.ts:436 的坏值守卫', () => { setActivePinia(createPinia()); const p = usePlayerStore(); p.setBond({ daoluId: 'dl_qingli', stage: 'confidant', fate: 50, trust: 60, accord: 60, shared: 1, metAt: 1, fallen: false, doneEvents: [], pendingEventId: null, opportunities: 0, intent: { daoluId: 'dl_qingli', line: '试探', ripeness: 0, sparks: [], raised: 0, responses: [], settled: false }, intentPending: false } as never); expect(MUT_daoluService.sparkIntent('crossed')!.ripeness).toBe(0) })
+})

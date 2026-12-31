@@ -154,3 +154,14 @@ describe('写档 429 治理 · 两道跳过闸(1.79.7)', () => {
     expect(stampIdx, '落戳须在 PUT 之前,否则两次请求都看旧戳会连发').toBeLessThan(putIdx)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_cloudSave from '@/core/cloudSave'
+import { useAuthStore } from '@/stores/auth'
+import { vi } from 'vitest'
+import { cloudApi } from '@/services/cloud'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 cloudSave.ts:226 的坏值守卫', async () => { setActivePinia(createPinia()); await expect(MUT_cloudSave.pushCloudSave()).resolves.toBe('skipped-login') })
+  it('漏网点 cloudSave.ts:227 的坏值守卫', async () => { setActivePinia(createPinia()); useAuthStore().$patch({ token: 't', userId: 1 }); await expect(MUT_cloudSave.pushCloudSave()).resolves.toBe('skipped-not-started') })
+  it('漏网点 cloudSave.ts:347 的坏值守卫', async () => { setActivePinia(createPinia()); const spy = vi.spyOn(cloudApi, 'getSave').mockResolvedValue({ save: null } as never); await expect(MUT_cloudSave.restoreFromCloud()).resolves.toBe(false); expect(spy).not.toHaveBeenCalled() })
+})

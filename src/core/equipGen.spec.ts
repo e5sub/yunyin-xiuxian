@@ -263,3 +263,9 @@ describe('装备模板 · 每阶槽位齐全', () => {
     expect(artifacts, `模板表里出现了法宝槽:${artifacts.map(a => a.id).join(',')}`).toEqual([])
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_equipGen from '@/core/equipGen'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 equipGen.ts:197 的坏值守卫', () => { expect(MUT_equipGen.resolveEquipStats({ templateId: 'ghost', quality: 'mortal', tier: 1, level: 0, affixes: [] } as never)).toEqual({ flats: { attack: { m: 0, e: 0 }, defense: { m: 0, e: 0 }, maxHp: { m: 0, e: 0 } }, mods: {}, affixLines: [] }) })
+})

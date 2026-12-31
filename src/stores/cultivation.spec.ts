@@ -472,3 +472,9 @@ describe('副席:辅修与秘术各算各的账(秘术自成一席,不挤占辅�
     expect(modOf(cul.gongfaMods, 'luck'), '秘术不受影响').toBeGreaterThan(0)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_cultivation from '@/stores/cultivation'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 cultivation.ts:18 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_cultivation.gongfaModsAt('nonexistent_gongfa', 1)).toEqual({}) })
+})

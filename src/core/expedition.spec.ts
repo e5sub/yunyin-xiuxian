@@ -352,3 +352,9 @@ describe('远征 · 逆命契的两个坏档分支', () => {
     expect(endgame.daoSource, '没有出发就不该扣道源').toBe(before)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_expedition from '@/core/expedition'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 expedition.ts:354 的坏值守卫', () => { setActivePinia(createPinia()); expect(MUT_expedition.autoAdvanceExpedition()).toBeNull() })
+})

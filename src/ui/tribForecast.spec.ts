@@ -107,3 +107,9 @@ describe('渡劫推演 · 五、界面接上了', () => {
     expect(DETAIL, '该有一根水位条').toContain('trib-forecast')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_tribForecast from '@/ui/tribForecast'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 tribForecast.ts:42 的坏值守卫', () => { expect(MUT_tribForecast.tribForecast({ survived: false, fellAt: -3, minHp: 0.5, hpLeft: 0 }, 3).fellAt).toBe(0) })
+})

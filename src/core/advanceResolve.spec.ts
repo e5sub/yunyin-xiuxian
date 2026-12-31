@@ -293,3 +293,9 @@ describe('推进无头结算 · 常量对齐', () => {
     expect(OFFLINE_MIN_SECONDS).toBe(120)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_advanceResolve from '@/core/advanceResolve'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 advanceResolve.ts:182 的坏值守卫', async () => { const now = Date.now(); const r = await MUT_advanceResolve.resolveAdvanceFromSlices(save(), { session: { regionId: 'qingyun', mode: 'normal', startedAt: now - 1000, endsAt: now + 60000, nextBattleAt: now + 1000, wins: -5, losses: 0, events: 0, itemGain: -3, stoneGain: { m: 0, e: 0 }, expGain: { m: 0, e: 0 } } }, { dtSec: 10, offline: false }); expect((r!.patches.adventure as { session: { wins: number } }).session.wins).toBe(0) })
+})

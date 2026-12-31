@@ -247,3 +247,10 @@ describe('五维刻度 · 六、界面接上了 thresholds', () => {
     expect(rows[0]!.progress).not.toBe(rows[1]!.progress)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_ratingGauge from '@/ui/ratingGauge'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 ratingGauge.ts:58 的坏值守卫', () => { expect(MUT_ratingGauge.ratingGauge({ key: 'attack', name: '名', score: -5, stars: 1, terms: [] }, [0, 10]).score).toBe(0) })
+  it('漏网点 ratingGauge.ts:67 的坏值守卫', () => { expect(MUT_ratingGauge.ratingGauge({ key: 'attack', name: '名', score: 1, stars: 3, terms: [] }, [0, 10, 20]).progress).toBe(0) })
+})

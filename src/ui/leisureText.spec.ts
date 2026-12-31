@@ -47,3 +47,9 @@ describe('闲趣三则 · 展示口径', () => {
     expect(riddleVerdict(true, null)).toBe('答错了')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_leisureText from '@/ui/leisureText'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 leisureText.ts:23 的坏值守卫', () => { expect(MUT_leisureText.castHint(-3, 10)).toBe(MUT_leisureText.castHint(0, 10)); expect(MUT_leisureText.castHint(3, -5)).toBe('今日竿已收') })
+})

@@ -113,3 +113,9 @@ describe('品阶视觉 · 三档强度与稀有角章', () => {
     expect(INVENTORY_VIEW, '角章底色取行上的 tone').toContain('tint(row.tone, 0.12)')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_qualityTier from '@/ui/qualityTier'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 qualityTier.ts:22 的坏值守卫', () => { expect(MUT_qualityTier.qualityTierByRank(Number.POSITIVE_INFINITY)).toEqual(MUT_qualityTier.qualityTierStyle('mortal')) })
+})

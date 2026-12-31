@@ -148,3 +148,15 @@ describe('资源公共写入边界 · 非有限值与反向扣款', () => {
     expect(res.herbByGrade[3], 'NaN 不得把可熔草写成 NaN').toBe(5)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_resources from '@/stores/resources'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 resources.ts:87 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.setStoneGainEnabled(false); r.addStone(gn(10)); expect(r.spiritStone).toEqual({ m: 0, e: 0 }); r.setStoneGainEnabled(true) })
+  it('漏网点 resources.ts:171 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); const before = r.ore; r.addSmall('bogus' as never, 5); expect(r.ore).toBe(before) })
+  it('漏网点 resources.ts:119 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.$patch({ herbByGrade: { 1: -5 } }); r.addHerb(1 as never, 2); expect(r.herbByGrade[1]).toBe(0) })
+  it('漏网点 resources.ts:172 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.$patch({ ore: -5 }); r.addSmall('ore', 2); expect(r.ore).toBe(0) })
+  it('漏网点 resources.ts:224 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.$patch({ herbByGrade: { 1: -5 } }); r.sanitize(); expect(r.herbByGrade[1]).toBe(0) })
+  it('漏网点 resources.ts:244 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.$patch({ ore: -5 }); r.sanitize(); expect(r.ore).toBe(0) })
+  it('漏网点 resources.ts:247 的坏值守卫', () => { setActivePinia(createPinia()); const r = MUT_resources.useResourcesStore(); r.$patch({ qi: -5 }); r.sanitize(); expect(r.qi).toBe(0) })
+})

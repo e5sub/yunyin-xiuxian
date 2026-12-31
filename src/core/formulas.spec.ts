@@ -387,3 +387,12 @@ describe('GameFormula · 修为需求与修炼速度的配套', () => {
     expect(span, '也不该到十亿级').toBeLessThan(1e9)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_formulas from '@/core/formulas'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 formulas.ts:178 的坏值守卫', () => { expect(MUT_formulas.stoneByTier(0, 1)).toEqual(MUT_formulas.stoneByTier(1, 1)) })
+  it('漏网点 formulas.ts:236 的坏值守卫', () => { expect(MUT_formulas.upgradeFailLevel(-5, 5)).toBe(0) })
+  it('漏网点 formulas.ts:261 的坏值守卫', () => { expect(MUT_formulas.tribulationWaveDamage(0, 0, 2)).toBe(0.04) })
+  it('漏网点 formulas.ts:266 的坏值守卫', () => { expect(MUT_formulas.enemyGearFactor(0)).toBe(MUT_formulas.enemyGearFactor(1)) })
+})

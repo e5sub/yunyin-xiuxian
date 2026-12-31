@@ -348,3 +348,9 @@ describe('焦点跑到面板外时按 Tab · 拉回栈顶面板', () => {
     expect(log).toEqual([])
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 useModalStack.ts:115 的坏值守卫', () => { expect(openerFor(null)).toBeNull() })
+})

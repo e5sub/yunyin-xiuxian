@@ -226,3 +226,9 @@ describe('灵根读档 · 按元素去重', () => {
     expect(normal?.roots.length, '正常双灵根被误伤').toBe(2)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_linggenGen from '@/core/linggenGen'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 linggenGen.ts:117 的坏值守卫', () => { expect(MUT_linggenGen.sanitizeLinggen({ roots: [{ element: 'bogus', aptitude: 50 }], growthMult: 1 })).toBeNull() })
+})

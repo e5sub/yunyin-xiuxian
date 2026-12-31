@@ -853,3 +853,10 @@ describe('先手读数 · 速度上界', () => {
     expect(sanitized(Number.POSITIVE_INFINITY, 1.1)).toBeUndefined()
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_adventure from '@/stores/adventure'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 adventure.ts:353 的坏值守卫', () => { setActivePinia(createPinia()); const a = MUT_adventure.useAdventureStore(); a.$patch({ unlocked: ['bogus'] }); a.sanitize(); expect(a.unlocked).toEqual(['qingyun']) })
+  it('漏网点 adventure.ts:177 的坏值守卫', () => { setActivePinia(createPinia()); const a = MUT_adventure.useAdventureStore(); a.$patch({ lastBattle: { enemyName: 'x', enemyIcon: 'x', result: { win: true, log: [], stats: { player: { dodges: -5 }, enemy: {} } } } }); a.sanitize(); expect((a.lastBattle as { result: { stats: { player: { dodges: number } } } }).result.stats.player.dodges).toBe(0) })
+})

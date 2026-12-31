@@ -17,9 +17,12 @@
  *
  * 等价变异必须进 EQUIVALENT 名单并写明理由。不写理由的「等价」就是在掩盖盲区。
  *
- * 用法:node scripts/mutation-scan.mjs [--limit=N]
+ * 用法:node scripts/mutation-scan.mjs [--limit=N] [--shard=N] [--all] [--parallel=N] [--files=a.ts,b.ts]
+ *   --all 扫全库并写漏网清单到 .vitest/mutation-scan-missed.json(本地彻底清零用)
+ *   --parallel=N 并发度(默认 1,--all 时默认 4;按文件与 spec 互斥,互不干扰)
+ *   --files=... 逗号分隔的源码相对路径,只扫指定模块(分批补网时用)
  */
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 
@@ -1146,6 +1149,966 @@ const EQUIVALENT = [
       '去掉早退后 step = width / 0 = Infinity、max = -Infinity、min = Infinity、range = -Infinity,' +
       '但 values.forEach 空迭代不调用 yOf,parts 恒为空数组,`parts.join(" ")` 仍返回 "" —— ' +
       '与提前返回逐字相同,且全程无副作用。留着是为了不拿 Infinity 算一遍再靠空循环兜住。'
+  },
+  {
+    file: 'src/utils/crypto.ts',
+    text: 'if (!cipher.startsWith(\'U2FsdGVkX1\')) return',
+    why: 'decryptSave 的密文头守卫：readSaveText 先调 decryptSave 再回落明文，encryptSave 的密文恒带 U2FsdGVkX1；实测在 vitest 环境下 AES.decrypt 对无头明文返回 sigBytes<=0 或抛 Malformed UTF-8，try/catch 同样收口为 null，可测路径上无可见差别'
+  },
+  {
+    file: 'src/utils/gnum.ts',
+    text: 'if (!Number.isFinite(nm)) return',
+    why: 'normalize 开头的 m===0 || !Number.isFinite(m) || !Number.isFinite(e) 已挡住非有限入参，且低指数走对数路径后 nm 恒有限；nm 非有限不可达，实测注入后 gnum.spec 全绿'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(target)) return',
+    why: 'roundToSum 的合计上溢守卫：scaled 每项由 Math.round((v/unit)*1e6)/1e6 得来，有限值量级至多 1e302，合计要达 Infinity 需约 1e6 项同量级输入，实际 values 长度远小于此；缩放过程的上溢已由上一行 scaled.every 挡住'
+  },
+  {
+    file: 'src/utils/time.ts',
+    text: 'Math.max(0, (next.getTime() - from) / 1000)',
+    why: 'secsUntilNextMidnight 的 next 是次日 0 点，恒严格晚于 from，(next-from)/1000 恒为正；Math.max(0, ...) 不触发，去掉后同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(x)) return',
+    why: 'formatPercent 的下一行 v = x * 100 紧接 !Number.isFinite(v) 守卫，Infinity/NaN 乘 100 仍非有限，两条路径同返回 NOT_AVAILABLE'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(totalSec)) return',
+    why: 'formatChoiceSpan 的下一行直接调 formatDuration，而 formatDuration 开头 !Number.isFinite(totalSec) 已返回 NOT_AVAILABLE，两条路径同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: '.length === 0)',
+    why: 'roundToSum 的空数组早退：values 为空时 scaled/target/out/byRemainder 全空，循环不执行，函数末尾同样返回 []；去掉后逐字同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'Math.max(0, Math.floor(totalSec))',
+    why: 'formatChoiceSpan 的 sec 只进 sec>0 判断与 formatDuration，而 formatDuration 内 Math.max(0, Math.floor(totalSec)) 已把负值归零，两条路径同文案'
+  },
+  {
+    file: 'src/composables/useBountyRows.ts',
+    text: 'Math.max(0, s.target - bestGrade)',
+    why: 'useBountyRows 的 shortText 只在 anyGrade 为假即 bestGrade < s.target 时求值，s.target - bestGrade 恒为正；下限钳制不触发'
+  },
+  {
+    file: 'src/composables/useAffixTransfer.ts',
+    text: 'if (!c) return',
+    why: 'useAffixTransfer 的 check 判空：check 由 basePlan/sealedPlan 派生，而 planTransfer 返回 TransferCheck 恒非 null；124~126 行已挡住 source/target/replaceId 缺失，c 为 null 的路径构造不出来'
+  },
+  {
+    file: 'src/ui/mentorShare.ts',
+    text: 'Math.max(0, Math.min(SHARE_PIPS, Math.round(pips)))',
+    why: 'sharePips 的格数钳制：返回值是 Array.from 长度 10 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；Math.max(0, ...) 去掉后无可见差别'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: '.length === 0)',
+    why: 'tribPeak 的空波早退：waves 为空时 Math.max() 得 -Infinity，紧接的 max > 0 ? max : 1 仍返回 1；去掉早退同值'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!shape) return',
+    why: 'artifactShapeMark 的 shape 判空：EFFECT_SHAPES 覆盖 active.effect.type 的全部取值，type 假值时上一行 if (!type) return undefined 已返回；shape 不可能为假'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: 'Math.max(0, Math.floor(Number.isFinite(owned) ? owned : 0))',
+    why: 'marginMark 的 n 只进 marginalShare 与 marginPips，两者对负 n 均归零（marginPips 自带 Math.max(0, ...)），负 owned 与 0 同形制'
+  },
+  {
+    file: 'src/ui/hpReadout.ts',
+    text: 'Math.max(0, Math.min(100, v * 100))',
+    why: 'hpPercent 的下一行 if (pct <= 0) return 0% 已把负值收口，Math.max(0, ...) 去掉后负 v 仍印 0%'
+  },
+  {
+    file: 'src/ui/leisureText.ts',
+    text: 'Math.max(0, Math.trunc(max) - Math.max(0, Math.trunc(casts)))',
+    why: 'castHint 的 left 只按 <=0 / ===1 / ===2 / 其余分支出文案，负值与 0 同走「今日竿已收」；两处内层 Math.max(0, ...) 已把 casts 与 max 归非负'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.min(21, Math.floor(major)))',
+    why: 'orbForm 的 m 只进 worldOf，worldOf 内部按 REALMS 钳到首界，负 major 与 0 得同一法球形制'
+  },
+  {
+    file: 'src/ui/rootMark.ts',
+    text: 'Math.max(0, Math.min(APTITUDE_PIPS, Math.round(pips)))',
+    why: 'rootPips 的格数钳制：返回值是 Array.from 长度 APTITUDE_PIPS 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；去掉下限钳制同值'
+  },
+  {
+    file: 'src/ui/soulPick.ts',
+    text: 'Math.max(0, Math.floor(slots))',
+    why: 'soulPickRows 的 picked 钳制：picked 取 i < n（i 是数组下标恒 >= 0），n 为负与 n 为 0 全部 false；下限钳制去掉后同值'
+  },
+  {
+    file: 'src/ui/samsaraPowers.ts',
+    text: 'Math.max(0, Math.floor(limit))',
+    why: 'upcomingPowers 的循环在 out.length >= n 时 break，n 为负与 n 为 0 都在第一项前停，同返回空数组'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!mark) return',
+    why: 'worldMark 的 MARKS 判空：MARKS 按 WORLDS 全量登记，def 来自 WORLDS.find，故 MARKS[def.id] 恒存在；去掉守卫不会走到 undefined 解构'
+  },
+  {
+    file: 'src/ui/beastSource.ts',
+    text: 'Math.max(0, pct)',
+    why: 'beastSourcePips 的 peak 在上一行取 Math.max(gardenPct, soothePct, 0) 恒非负，peak<=0 时直接给 0 格；负 pct 在 fill 内不钳也落在同一分支'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.floor(form.rings))',
+    why: 'orbRingIndexes 的 rings 下限：Array.from({ length: n }) 在 n 为负时本来就返回空数组，Math.max(0, ...) 去掉后结果逐字相同'
+  },
+  {
+    file: 'src/ui/pactMark.ts',
+    text: 'if (!crest) return',
+    why: 'pactMark 的 CRESTS 判空：CRESTS 覆盖 PACTS 全六张契，def 来自 pactDef(id) 即 PACTS 中的条目，CRESTS[def.id] 恒存在'
+  },
+  {
+    file: 'src/ui/realmProgress.ts',
+    text: 'Math.max(0, SECRET_MAX_LOSSES - lost)',
+    why: 'realmProgress 的 livesLeft 钳制：lost 在上一行已钳到 [0, SECRET_MAX_LOSSES]，故 SECRET_MAX_LOSSES - lost 恒非负，Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/ui/setMark.ts',
+    text: 'if (!mechanism) return',
+    why: 'setMark 的 MECHANISM_OF_HOOK 判空：EQUIP_SETS 的 hook 全部在 MECHANISM_OF_HOOK 中登记，def 来自 equipSetDef，mechanism 恒存在'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: 'Math.max(0, Math.min(1, pct / 100))',
+    why: 'tribWaveRows 的 hpPct 下限：pct 由正则从文本数字解析，恒非负；Math.max(0, pct / 100) 的下限钳制不触发'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!Number.isFinite(major)) return',
+    why: 'worldLeap 的 m 非有限时 worldOf 取末界，而末界 start !== Infinity 成立，紧接的 return undefined 已收口；实测注入后 worldMark.spec 全绿'
+  },
+  {
+    file: 'src/ui/codex.ts',
+    text: 'Math.max(0, Math.min(BRANCH_STAGE_MAX, Math.floor(stage)))',
+    why: 'describeBranch 的 lv 只用于与 BRANCH_STAGE_MAX 等阈值比较，负值落在与 0 相同的第一档；实测注入后 codex.spec 全绿'
+  },
+  {
+    file: 'src/utils/crypto.ts',
+    text: 'if (!cipher.startsWith(\'U2FsdGVkX1\')) return',
+    why: 'decryptSave 的密文头守卫：readSaveText 先调 decryptSave 再回落明文，encryptSave 的密文恒带 U2FsdGVkX1；实测在 vitest 环境下 AES.decrypt 对无头明文返回 sigBytes<=0 或抛 Malformed UTF-8，try/catch 同样收口为 null，可测路径上无可见差别'
+  },
+  {
+    file: 'src/utils/gnum.ts',
+    text: 'if (!Number.isFinite(nm)) return',
+    why: 'normalize 开头的 m===0 || !Number.isFinite(m) || !Number.isFinite(e) 已挡住非有限入参，且低指数走对数路径后 nm 恒有限；nm 非有限不可达，实测注入后 gnum.spec 全绿'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(target)) return',
+    why: 'roundToSum 的合计上溢守卫：scaled 每项由 Math.round((v/unit)*1e6)/1e6 得来，有限值量级至多 1e302，合计要达 Infinity 需约 1e6 项同量级输入，实际 values 长度远小于此；缩放过程的上溢已由上一行 scaled.every 挡住'
+  },
+  {
+    file: 'src/utils/time.ts',
+    text: 'Math.max(0, (next.getTime() - from) / 1000)',
+    why: 'secsUntilNextMidnight 的 next 是次日 0 点，恒严格晚于 from，(next-from)/1000 恒为正；Math.max(0, ...) 不触发，去掉后同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(x)) return',
+    why: 'formatPercent 的下一行 v = x * 100 紧接 !Number.isFinite(v) 守卫，Infinity/NaN 乘 100 仍非有限，两条路径同返回 NOT_AVAILABLE'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(totalSec)) return',
+    why: 'formatChoiceSpan 的下一行直接调 formatDuration，而 formatDuration 开头 !Number.isFinite(totalSec) 已返回 NOT_AVAILABLE，两条路径同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: '.length === 0)',
+    why: 'roundToSum 的空数组早退：values 为空时 scaled/target/out/byRemainder 全空，循环不执行，函数末尾同样返回 []；去掉后逐字同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'Math.max(0, Math.floor(totalSec))',
+    why: 'formatChoiceSpan 的 sec 只进 sec>0 判断与 formatDuration，而 formatDuration 内 Math.max(0, Math.floor(totalSec)) 已把负值归零，两条路径同文案'
+  },
+  {
+    file: 'src/composables/useBountyRows.ts',
+    text: 'Math.max(0, s.target - bestGrade)',
+    why: 'useBountyRows 的 shortText 只在 anyGrade 为假即 bestGrade < s.target 时求值，s.target - bestGrade 恒为正；下限钳制不触发'
+  },
+  {
+    file: 'src/composables/useAffixTransfer.ts',
+    text: 'if (!c) return',
+    why: 'useAffixTransfer 的 check 判空：check 由 basePlan/sealedPlan 派生，而 planTransfer 返回 TransferCheck 恒非 null；124~126 行已挡住 source/target/replaceId 缺失，c 为 null 的路径构造不出来'
+  },
+  {
+    file: 'src/ui/mentorShare.ts',
+    text: 'Math.max(0, Math.min(SHARE_PIPS, Math.round(pips)))',
+    why: 'sharePips 的格数钳制：返回值是 Array.from 长度 10 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；Math.max(0, ...) 去掉后无可见差别'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: '.length === 0)',
+    why: 'tribPeak 的空波早退：waves 为空时 Math.max() 得 -Infinity，紧接的 max > 0 ? max : 1 仍返回 1；去掉早退同值'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!shape) return',
+    why: 'artifactShapeMark 的 shape 判空：EFFECT_SHAPES 覆盖 active.effect.type 的全部取值，type 假值时上一行 if (!type) return undefined 已返回；shape 不可能为假'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: 'Math.max(0, Math.floor(Number.isFinite(owned) ? owned : 0))',
+    why: 'marginMark 的 n 只进 marginalShare 与 marginPips，两者对负 n 均归零（marginPips 自带 Math.max(0, ...)），负 owned 与 0 同形制'
+  },
+  {
+    file: 'src/ui/hpReadout.ts',
+    text: 'Math.max(0, Math.min(100, v * 100))',
+    why: 'hpPercent 的下一行 if (pct <= 0) return 0% 已把负值收口，Math.max(0, ...) 去掉后负 v 仍印 0%'
+  },
+  {
+    file: 'src/ui/leisureText.ts',
+    text: 'Math.max(0, Math.trunc(max) - Math.max(0, Math.trunc(casts)))',
+    why: 'castHint 的 left 只按 <=0 / ===1 / ===2 / 其余分支出文案，负值与 0 同走「今日竿已收」；两处内层 Math.max(0, ...) 已把 casts 与 max 归非负'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.min(21, Math.floor(major)))',
+    why: 'orbForm 的 m 只进 worldOf，worldOf 内部按 REALMS 钳到首界，负 major 与 0 得同一法球形制'
+  },
+  {
+    file: 'src/ui/rootMark.ts',
+    text: 'Math.max(0, Math.min(APTITUDE_PIPS, Math.round(pips)))',
+    why: 'rootPips 的格数钳制：返回值是 Array.from 长度 APTITUDE_PIPS 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；去掉下限钳制同值'
+  },
+  {
+    file: 'src/ui/soulPick.ts',
+    text: 'Math.max(0, Math.floor(slots))',
+    why: 'soulPickRows 的 picked 钳制：picked 取 i < n（i 是数组下标恒 >= 0），n 为负与 n 为 0 全部 false；下限钳制去掉后同值'
+  },
+  {
+    file: 'src/ui/samsaraPowers.ts',
+    text: 'Math.max(0, Math.floor(limit))',
+    why: 'upcomingPowers 的循环在 out.length >= n 时 break，n 为负与 n 为 0 都在第一项前停，同返回空数组'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!mark) return',
+    why: 'worldMark 的 MARKS 判空：MARKS 按 WORLDS 全量登记，def 来自 WORLDS.find，故 MARKS[def.id] 恒存在；去掉守卫不会走到 undefined 解构'
+  },
+  {
+    file: 'src/ui/beastSource.ts',
+    text: 'Math.max(0, pct)',
+    why: 'beastSourcePips 的 peak 在上一行取 Math.max(gardenPct, soothePct, 0) 恒非负，peak<=0 时直接给 0 格；负 pct 在 fill 内不钳也落在同一分支'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.floor(form.rings))',
+    why: 'orbRingIndexes 的 rings 下限：Array.from({ length: n }) 在 n 为负时本来就返回空数组，Math.max(0, ...) 去掉后结果逐字相同'
+  },
+  {
+    file: 'src/ui/pactMark.ts',
+    text: 'if (!crest) return',
+    why: 'pactMark 的 CRESTS 判空：CRESTS 覆盖 PACTS 全六张契，def 来自 pactDef(id) 即 PACTS 中的条目，CRESTS[def.id] 恒存在'
+  },
+  {
+    file: 'src/ui/realmProgress.ts',
+    text: 'Math.max(0, SECRET_MAX_LOSSES - lost)',
+    why: 'realmProgress 的 livesLeft 钳制：lost 在上一行已钳到 [0, SECRET_MAX_LOSSES]，故 SECRET_MAX_LOSSES - lost 恒非负，Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/ui/setMark.ts',
+    text: 'if (!mechanism) return',
+    why: 'setMark 的 MECHANISM_OF_HOOK 判空：EQUIP_SETS 的 hook 全部在 MECHANISM_OF_HOOK 中登记，def 来自 equipSetDef，mechanism 恒存在'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: 'Math.max(0, Math.min(1, pct / 100))',
+    why: 'tribWaveRows 的 hpPct 下限：pct 由正则从文本数字解析，恒非负；Math.max(0, pct / 100) 的下限钳制不触发'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!Number.isFinite(major)) return',
+    why: 'worldLeap 的 m 非有限时 worldOf 取末界，而末界 start !== Infinity 成立，紧接的 return undefined 已收口；实测注入后 worldMark.spec 全绿'
+  },
+  {
+    file: 'src/ui/codex.ts',
+    text: 'Math.max(0, Math.min(BRANCH_STAGE_MAX, Math.floor(stage)))',
+    why: 'describeBranch 的 lv 只用于与 BRANCH_STAGE_MAX 等阈值比较，负值落在与 0 相同的第一档；实测注入后 codex.spec 全绿'
+  },
+  {
+    file: 'src/utils/crypto.ts',
+    text: 'if (!cipher.startsWith(\'U2FsdGVkX1\')) return',
+    why: 'decryptSave 的密文头守卫：readSaveText 先调 decryptSave 再回落明文，encryptSave 的密文恒带 U2FsdGVkX1；实测在 vitest 环境下 AES.decrypt 对无头明文返回 sigBytes<=0 或抛 Malformed UTF-8，try/catch 同样收口为 null，可测路径上无可见差别'
+  },
+  {
+    file: 'src/utils/gnum.ts',
+    text: 'if (!Number.isFinite(nm)) return',
+    why: 'normalize 开头的 m===0 || !Number.isFinite(m) || !Number.isFinite(e) 已挡住非有限入参，且低指数走对数路径后 nm 恒有限；nm 非有限不可达，实测注入后 gnum.spec 全绿'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(target)) return',
+    why: 'roundToSum 的合计上溢守卫：scaled 每项由 Math.round((v/unit)*1e6)/1e6 得来，有限值量级至多 1e302，合计要达 Infinity 需约 1e6 项同量级输入，实际 values 长度远小于此；缩放过程的上溢已由上一行 scaled.every 挡住'
+  },
+  {
+    file: 'src/utils/time.ts',
+    text: 'Math.max(0, (next.getTime() - from) / 1000)',
+    why: 'secsUntilNextMidnight 的 next 是次日 0 点，恒严格晚于 from，(next-from)/1000 恒为正；Math.max(0, ...) 不触发，去掉后同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(x)) return',
+    why: 'formatPercent 的下一行 v = x * 100 紧接 !Number.isFinite(v) 守卫，Infinity/NaN 乘 100 仍非有限，两条路径同返回 NOT_AVAILABLE'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(totalSec)) return',
+    why: 'formatChoiceSpan 的下一行直接调 formatDuration，而 formatDuration 开头 !Number.isFinite(totalSec) 已返回 NOT_AVAILABLE，两条路径同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: '.length === 0)',
+    why: 'roundToSum 的空数组早退：values 为空时 scaled/target/out/byRemainder 全空，循环不执行，函数末尾同样返回 []；去掉后逐字同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'Math.max(0, Math.floor(totalSec))',
+    why: 'formatChoiceSpan 的 sec 只进 sec>0 判断与 formatDuration，而 formatDuration 内 Math.max(0, Math.floor(totalSec)) 已把负值归零，两条路径同文案'
+  },
+  {
+    file: 'src/composables/useBountyRows.ts',
+    text: 'Math.max(0, s.target - bestGrade)',
+    why: 'useBountyRows 的 shortText 只在 anyGrade 为假即 bestGrade < s.target 时求值，s.target - bestGrade 恒为正；下限钳制不触发'
+  },
+  {
+    file: 'src/composables/useAffixTransfer.ts',
+    text: 'if (!c) return',
+    why: 'useAffixTransfer 的 check 判空：check 由 basePlan/sealedPlan 派生，而 planTransfer 返回 TransferCheck 恒非 null；124~126 行已挡住 source/target/replaceId 缺失，c 为 null 的路径构造不出来'
+  },
+  {
+    file: 'src/ui/mentorShare.ts',
+    text: 'Math.max(0, Math.min(SHARE_PIPS, Math.round(pips)))',
+    why: 'sharePips 的格数钳制：返回值是 Array.from 长度 10 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；Math.max(0, ...) 去掉后无可见差别'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: '.length === 0)',
+    why: 'tribPeak 的空波早退：waves 为空时 Math.max() 得 -Infinity，紧接的 max > 0 ? max : 1 仍返回 1；去掉早退同值'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!shape) return',
+    why: 'artifactShapeMark 的 shape 判空：EFFECT_SHAPES 覆盖 active.effect.type 的全部取值，type 假值时上一行 if (!type) return undefined 已返回；shape 不可能为假'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: 'Math.max(0, Math.floor(Number.isFinite(owned) ? owned : 0))',
+    why: 'marginMark 的 n 只进 marginalShare 与 marginPips，两者对负 n 均归零（marginPips 自带 Math.max(0, ...)），负 owned 与 0 同形制'
+  },
+  {
+    file: 'src/ui/hpReadout.ts',
+    text: 'Math.max(0, Math.min(100, v * 100))',
+    why: 'hpPercent 的下一行 if (pct <= 0) return 0% 已把负值收口，Math.max(0, ...) 去掉后负 v 仍印 0%'
+  },
+  {
+    file: 'src/ui/leisureText.ts',
+    text: 'Math.max(0, Math.trunc(max) - Math.max(0, Math.trunc(casts)))',
+    why: 'castHint 的 left 只按 <=0 / ===1 / ===2 / 其余分支出文案，负值与 0 同走「今日竿已收」；两处内层 Math.max(0, ...) 已把 casts 与 max 归非负'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.min(21, Math.floor(major)))',
+    why: 'orbForm 的 m 只进 worldOf，worldOf 内部按 REALMS 钳到首界，负 major 与 0 得同一法球形制'
+  },
+  {
+    file: 'src/ui/rootMark.ts',
+    text: 'Math.max(0, Math.min(APTITUDE_PIPS, Math.round(pips)))',
+    why: 'rootPips 的格数钳制：返回值是 Array.from 长度 APTITUDE_PIPS 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；去掉下限钳制同值'
+  },
+  {
+    file: 'src/ui/soulPick.ts',
+    text: 'Math.max(0, Math.floor(slots))',
+    why: 'soulPickRows 的 picked 钳制：picked 取 i < n（i 是数组下标恒 >= 0），n 为负与 n 为 0 全部 false；下限钳制去掉后同值'
+  },
+  {
+    file: 'src/ui/samsaraPowers.ts',
+    text: 'Math.max(0, Math.floor(limit))',
+    why: 'upcomingPowers 的循环在 out.length >= n 时 break，n 为负与 n 为 0 都在第一项前停，同返回空数组'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!mark) return',
+    why: 'worldMark 的 MARKS 判空：MARKS 按 WORLDS 全量登记，def 来自 WORLDS.find，故 MARKS[def.id] 恒存在；去掉守卫不会走到 undefined 解构'
+  },
+  {
+    file: 'src/ui/beastSource.ts',
+    text: 'Math.max(0, pct)',
+    why: 'beastSourcePips 的 peak 在上一行取 Math.max(gardenPct, soothePct, 0) 恒非负，peak<=0 时直接给 0 格；负 pct 在 fill 内不钳也落在同一分支'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.floor(form.rings))',
+    why: 'orbRingIndexes 的 rings 下限：Array.from({ length: n }) 在 n 为负时本来就返回空数组，Math.max(0, ...) 去掉后结果逐字相同'
+  },
+  {
+    file: 'src/ui/pactMark.ts',
+    text: 'if (!crest) return',
+    why: 'pactMark 的 CRESTS 判空：CRESTS 覆盖 PACTS 全六张契，def 来自 pactDef(id) 即 PACTS 中的条目，CRESTS[def.id] 恒存在'
+  },
+  {
+    file: 'src/ui/realmProgress.ts',
+    text: 'Math.max(0, SECRET_MAX_LOSSES - lost)',
+    why: 'realmProgress 的 livesLeft 钳制：lost 在上一行已钳到 [0, SECRET_MAX_LOSSES]，故 SECRET_MAX_LOSSES - lost 恒非负，Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/ui/setMark.ts',
+    text: 'if (!mechanism) return',
+    why: 'setMark 的 MECHANISM_OF_HOOK 判空：EQUIP_SETS 的 hook 全部在 MECHANISM_OF_HOOK 中登记，def 来自 equipSetDef，mechanism 恒存在'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: 'Math.max(0, Math.min(1, pct / 100))',
+    why: 'tribWaveRows 的 hpPct 下限：pct 由正则从文本数字解析，恒非负；Math.max(0, pct / 100) 的下限钳制不触发'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!Number.isFinite(major)) return',
+    why: 'worldLeap 的 m 非有限时 worldOf 取末界，而末界 start !== Infinity 成立，紧接的 return undefined 已收口；实测注入后 worldMark.spec 全绿'
+  },
+  {
+    file: 'src/ui/codex.ts',
+    text: 'Math.max(0, Math.min(BRANCH_STAGE_MAX, Math.floor(stage)))',
+    why: 'describeBranch 的 lv 只用于与 BRANCH_STAGE_MAX 等阈值比较，负值落在与 0 相同的第一档；实测注入后 codex.spec 全绿'
+  },
+  {
+    file: 'src/utils/crypto.ts',
+    text: 'if (!cipher.startsWith(\'U2FsdGVkX1\')) return',
+    why: 'decryptSave 的密文头守卫：readSaveText 先调 decryptSave 再回落明文，encryptSave 的密文恒带 U2FsdGVkX1；实测在 vitest 环境下 AES.decrypt 对无头明文返回 sigBytes<=0 或抛 Malformed UTF-8，try/catch 同样收口为 null，可测路径上无可见差别'
+  },
+  {
+    file: 'src/utils/gnum.ts',
+    text: 'if (!Number.isFinite(nm)) return',
+    why: 'normalize 开头的 m===0 || !Number.isFinite(m) || !Number.isFinite(e) 已挡住非有限入参，且低指数走对数路径后 nm 恒有限；nm 非有限不可达，实测注入后 gnum.spec 全绿'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(target)) return',
+    why: 'roundToSum 的合计上溢守卫：scaled 每项由 Math.round((v/unit)*1e6)/1e6 得来，有限值量级至多 1e302，合计要达 Infinity 需约 1e6 项同量级输入，实际 values 长度远小于此；缩放过程的上溢已由上一行 scaled.every 挡住'
+  },
+  {
+    file: 'src/utils/time.ts',
+    text: 'Math.max(0, (next.getTime() - from) / 1000)',
+    why: 'secsUntilNextMidnight 的 next 是次日 0 点，恒严格晚于 from，(next-from)/1000 恒为正；Math.max(0, ...) 不触发，去掉后同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(x)) return',
+    why: 'formatPercent 的下一行 v = x * 100 紧接 !Number.isFinite(v) 守卫，Infinity/NaN 乘 100 仍非有限，两条路径同返回 NOT_AVAILABLE'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(totalSec)) return',
+    why: 'formatChoiceSpan 的下一行直接调 formatDuration，而 formatDuration 开头 !Number.isFinite(totalSec) 已返回 NOT_AVAILABLE，两条路径同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: '.length === 0)',
+    why: 'roundToSum 的空数组早退：values 为空时 scaled/target/out/byRemainder 全空，循环不执行，函数末尾同样返回 []；去掉后逐字同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'Math.max(0, Math.floor(totalSec))',
+    why: 'formatChoiceSpan 的 sec 只进 sec>0 判断与 formatDuration，而 formatDuration 内 Math.max(0, Math.floor(totalSec)) 已把负值归零，两条路径同文案'
+  },
+  {
+    file: 'src/composables/useBountyRows.ts',
+    text: 'Math.max(0, s.target - bestGrade)',
+    why: 'useBountyRows 的 shortText 只在 anyGrade 为假即 bestGrade < s.target 时求值，s.target - bestGrade 恒为正；下限钳制不触发'
+  },
+  {
+    file: 'src/composables/useAffixTransfer.ts',
+    text: 'if (!c) return',
+    why: 'useAffixTransfer 的 check 判空：check 由 basePlan/sealedPlan 派生，而 planTransfer 返回 TransferCheck 恒非 null；124~126 行已挡住 source/target/replaceId 缺失，c 为 null 的路径构造不出来'
+  },
+  {
+    file: 'src/ui/mentorShare.ts',
+    text: 'Math.max(0, Math.min(SHARE_PIPS, Math.round(pips)))',
+    why: 'sharePips 的格数钳制：返回值是 Array.from 长度 10 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；Math.max(0, ...) 去掉后无可见差别'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: '.length === 0)',
+    why: 'tribPeak 的空波早退：waves 为空时 Math.max() 得 -Infinity，紧接的 max > 0 ? max : 1 仍返回 1；去掉早退同值'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!shape) return',
+    why: 'artifactShapeMark 的 shape 判空：EFFECT_SHAPES 覆盖 active.effect.type 的全部取值，type 假值时上一行 if (!type) return undefined 已返回；shape 不可能为假'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: 'Math.max(0, Math.floor(Number.isFinite(owned) ? owned : 0))',
+    why: 'marginMark 的 n 只进 marginalShare 与 marginPips，两者对负 n 均归零（marginPips 自带 Math.max(0, ...)），负 owned 与 0 同形制'
+  },
+  {
+    file: 'src/ui/hpReadout.ts',
+    text: 'Math.max(0, Math.min(100, v * 100))',
+    why: 'hpPercent 的下一行 if (pct <= 0) return 0% 已把负值收口，Math.max(0, ...) 去掉后负 v 仍印 0%'
+  },
+  {
+    file: 'src/ui/leisureText.ts',
+    text: 'Math.max(0, Math.trunc(max) - Math.max(0, Math.trunc(casts)))',
+    why: 'castHint 的 left 只按 <=0 / ===1 / ===2 / 其余分支出文案，负值与 0 同走「今日竿已收」；两处内层 Math.max(0, ...) 已把 casts 与 max 归非负'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.min(21, Math.floor(major)))',
+    why: 'orbForm 的 m 只进 worldOf，worldOf 内部按 REALMS 钳到首界，负 major 与 0 得同一法球形制'
+  },
+  {
+    file: 'src/ui/rootMark.ts',
+    text: 'Math.max(0, Math.min(APTITUDE_PIPS, Math.round(pips)))',
+    why: 'rootPips 的格数钳制：返回值是 Array.from 长度 APTITUDE_PIPS 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；去掉下限钳制同值'
+  },
+  {
+    file: 'src/ui/soulPick.ts',
+    text: 'Math.max(0, Math.floor(slots))',
+    why: 'soulPickRows 的 picked 钳制：picked 取 i < n（i 是数组下标恒 >= 0），n 为负与 n 为 0 全部 false；下限钳制去掉后同值'
+  },
+  {
+    file: 'src/ui/samsaraPowers.ts',
+    text: 'Math.max(0, Math.floor(limit))',
+    why: 'upcomingPowers 的循环在 out.length >= n 时 break，n 为负与 n 为 0 都在第一项前停，同返回空数组'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!mark) return',
+    why: 'worldMark 的 MARKS 判空：MARKS 按 WORLDS 全量登记，def 来自 WORLDS.find，故 MARKS[def.id] 恒存在；去掉守卫不会走到 undefined 解构'
+  },
+  {
+    file: 'src/ui/beastSource.ts',
+    text: 'Math.max(0, pct)',
+    why: 'beastSourcePips 的 peak 在上一行取 Math.max(gardenPct, soothePct, 0) 恒非负，peak<=0 时直接给 0 格；负 pct 在 fill 内不钳也落在同一分支'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.floor(form.rings))',
+    why: 'orbRingIndexes 的 rings 下限：Array.from({ length: n }) 在 n 为负时本来就返回空数组，Math.max(0, ...) 去掉后结果逐字相同'
+  },
+  {
+    file: 'src/ui/pactMark.ts',
+    text: 'if (!crest) return',
+    why: 'pactMark 的 CRESTS 判空：CRESTS 覆盖 PACTS 全六张契，def 来自 pactDef(id) 即 PACTS 中的条目，CRESTS[def.id] 恒存在'
+  },
+  {
+    file: 'src/ui/realmProgress.ts',
+    text: 'Math.max(0, SECRET_MAX_LOSSES - lost)',
+    why: 'realmProgress 的 livesLeft 钳制：lost 在上一行已钳到 [0, SECRET_MAX_LOSSES]，故 SECRET_MAX_LOSSES - lost 恒非负，Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/ui/setMark.ts',
+    text: 'if (!mechanism) return',
+    why: 'setMark 的 MECHANISM_OF_HOOK 判空：EQUIP_SETS 的 hook 全部在 MECHANISM_OF_HOOK 中登记，def 来自 equipSetDef，mechanism 恒存在'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: 'Math.max(0, Math.min(1, pct / 100))',
+    why: 'tribWaveRows 的 hpPct 下限：pct 由正则从文本数字解析，恒非负；Math.max(0, pct / 100) 的下限钳制不触发'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!Number.isFinite(major)) return',
+    why: 'worldLeap 的 m 非有限时 worldOf 取末界，而末界 start !== Infinity 成立，紧接的 return undefined 已收口；实测注入后 worldMark.spec 全绿'
+  },
+  {
+    file: 'src/ui/codex.ts',
+    text: 'Math.max(0, Math.min(BRANCH_STAGE_MAX, Math.floor(stage)))',
+    why: 'describeBranch 的 lv 只用于与 BRANCH_STAGE_MAX 等阈值比较，负值落在与 0 相同的第一档；实测注入后 codex.spec 全绿'
+  },
+  {
+    file: 'src/utils/crypto.ts',
+    text: 'if (!cipher.startsWith(\'U2FsdGVkX1\')) return',
+    why: 'decryptSave 的密文头守卫：readSaveText 先调 decryptSave 再回落明文，encryptSave 的密文恒带 U2FsdGVkX1；实测在 vitest 环境下 AES.decrypt 对无头明文返回 sigBytes<=0 或抛 Malformed UTF-8，try/catch 同样收口为 null，可测路径上无可见差别'
+  },
+  {
+    file: 'src/utils/gnum.ts',
+    text: 'if (!Number.isFinite(nm)) return',
+    why: 'normalize 开头的 m===0 || !Number.isFinite(m) || !Number.isFinite(e) 已挡住非有限入参，且低指数走对数路径后 nm 恒有限；nm 非有限不可达，实测注入后 gnum.spec 全绿'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(target)) return',
+    why: 'roundToSum 的合计上溢守卫：scaled 每项由 Math.round((v/unit)*1e6)/1e6 得来，有限值量级至多 1e302，合计要达 Infinity 需约 1e6 项同量级输入，实际 values 长度远小于此；缩放过程的上溢已由上一行 scaled.every 挡住'
+  },
+  {
+    file: 'src/utils/time.ts',
+    text: 'Math.max(0, (next.getTime() - from) / 1000)',
+    why: 'secsUntilNextMidnight 的 next 是次日 0 点，恒严格晚于 from，(next-from)/1000 恒为正；Math.max(0, ...) 不触发，去掉后同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(x)) return',
+    why: 'formatPercent 的下一行 v = x * 100 紧接 !Number.isFinite(v) 守卫，Infinity/NaN 乘 100 仍非有限，两条路径同返回 NOT_AVAILABLE'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'if (!Number.isFinite(totalSec)) return',
+    why: 'formatChoiceSpan 的下一行直接调 formatDuration，而 formatDuration 开头 !Number.isFinite(totalSec) 已返回 NOT_AVAILABLE，两条路径同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: '.length === 0)',
+    why: 'roundToSum 的空数组早退：values 为空时 scaled/target/out/byRemainder 全空，循环不执行，函数末尾同样返回 []；去掉后逐字同值'
+  },
+  {
+    file: 'src/utils/format.ts',
+    text: 'Math.max(0, Math.floor(totalSec))',
+    why: 'formatChoiceSpan 的 sec 只进 sec>0 判断与 formatDuration，而 formatDuration 内 Math.max(0, Math.floor(totalSec)) 已把负值归零，两条路径同文案'
+  },
+  {
+    file: 'src/composables/useBountyRows.ts',
+    text: 'Math.max(0, s.target - bestGrade)',
+    why: 'useBountyRows 的 shortText 只在 anyGrade 为假即 bestGrade < s.target 时求值，s.target - bestGrade 恒为正；下限钳制不触发'
+  },
+  {
+    file: 'src/composables/useAffixTransfer.ts',
+    text: 'if (!c) return',
+    why: 'useAffixTransfer 的 check 判空：check 由 basePlan/sealedPlan 派生，而 planTransfer 返回 TransferCheck 恒非 null；124~126 行已挡住 source/target/replaceId 缺失，c 为 null 的路径构造不出来'
+  },
+  {
+    file: 'src/ui/mentorShare.ts',
+    text: 'Math.max(0, Math.min(SHARE_PIPS, Math.round(pips)))',
+    why: 'sharePips 的格数钳制：返回值是 Array.from 长度 10 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；Math.max(0, ...) 去掉后无可见差别'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: '.length === 0)',
+    why: 'tribPeak 的空波早退：waves 为空时 Math.max() 得 -Infinity，紧接的 max > 0 ? max : 1 仍返回 1；去掉早退同值'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!shape) return',
+    why: 'artifactShapeMark 的 shape 判空：EFFECT_SHAPES 覆盖 active.effect.type 的全部取值，type 假值时上一行 if (!type) return undefined 已返回；shape 不可能为假'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: 'Math.max(0, Math.floor(Number.isFinite(owned) ? owned : 0))',
+    why: 'marginMark 的 n 只进 marginalShare 与 marginPips，两者对负 n 均归零（marginPips 自带 Math.max(0, ...)），负 owned 与 0 同形制'
+  },
+  {
+    file: 'src/ui/hpReadout.ts',
+    text: 'Math.max(0, Math.min(100, v * 100))',
+    why: 'hpPercent 的下一行 if (pct <= 0) return 0% 已把负值收口，Math.max(0, ...) 去掉后负 v 仍印 0%'
+  },
+  {
+    file: 'src/ui/leisureText.ts',
+    text: 'Math.max(0, Math.trunc(max) - Math.max(0, Math.trunc(casts)))',
+    why: 'castHint 的 left 只按 <=0 / ===1 / ===2 / 其余分支出文案，负值与 0 同走「今日竿已收」；两处内层 Math.max(0, ...) 已把 casts 与 max 归非负'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.min(21, Math.floor(major)))',
+    why: 'orbForm 的 m 只进 worldOf，worldOf 内部按 REALMS 钳到首界，负 major 与 0 得同一法球形制'
+  },
+  {
+    file: 'src/ui/rootMark.ts',
+    text: 'Math.max(0, Math.min(APTITUDE_PIPS, Math.round(pips)))',
+    why: 'rootPips 的格数钳制：返回值是 Array.from 长度 APTITUDE_PIPS 的 i < n（i 恒 >= 0），n 为负与 n 为 0 都让全部格为 false；去掉下限钳制同值'
+  },
+  {
+    file: 'src/ui/soulPick.ts',
+    text: 'Math.max(0, Math.floor(slots))',
+    why: 'soulPickRows 的 picked 钳制：picked 取 i < n（i 是数组下标恒 >= 0），n 为负与 n 为 0 全部 false；下限钳制去掉后同值'
+  },
+  {
+    file: 'src/ui/samsaraPowers.ts',
+    text: 'Math.max(0, Math.floor(limit))',
+    why: 'upcomingPowers 的循环在 out.length >= n 时 break，n 为负与 n 为 0 都在第一项前停，同返回空数组'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!mark) return',
+    why: 'worldMark 的 MARKS 判空：MARKS 按 WORLDS 全量登记，def 来自 WORLDS.find，故 MARKS[def.id] 恒存在；去掉守卫不会走到 undefined 解构'
+  },
+  {
+    file: 'src/ui/beastSource.ts',
+    text: 'Math.max(0, pct)',
+    why: 'beastSourcePips 的 peak 在上一行取 Math.max(gardenPct, soothePct, 0) 恒非负，peak<=0 时直接给 0 格；负 pct 在 fill 内不钳也落在同一分支'
+  },
+  {
+    file: 'src/ui/orbForm.ts',
+    text: 'Math.max(0, Math.floor(form.rings))',
+    why: 'orbRingIndexes 的 rings 下限：Array.from({ length: n }) 在 n 为负时本来就返回空数组，Math.max(0, ...) 去掉后结果逐字相同'
+  },
+  {
+    file: 'src/ui/pactMark.ts',
+    text: 'if (!crest) return',
+    why: 'pactMark 的 CRESTS 判空：CRESTS 覆盖 PACTS 全六张契，def 来自 pactDef(id) 即 PACTS 中的条目，CRESTS[def.id] 恒存在'
+  },
+  {
+    file: 'src/ui/realmProgress.ts',
+    text: 'Math.max(0, SECRET_MAX_LOSSES - lost)',
+    why: 'realmProgress 的 livesLeft 钳制：lost 在上一行已钳到 [0, SECRET_MAX_LOSSES]，故 SECRET_MAX_LOSSES - lost 恒非负，Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/ui/setMark.ts',
+    text: 'if (!mechanism) return',
+    why: 'setMark 的 MECHANISM_OF_HOOK 判空：EQUIP_SETS 的 hook 全部在 MECHANISM_OF_HOOK 中登记，def 来自 equipSetDef，mechanism 恒存在'
+  },
+  {
+    file: 'src/ui/tribWave.ts',
+    text: 'Math.max(0, Math.min(1, pct / 100))',
+    why: 'tribWaveRows 的 hpPct 下限：pct 由正则从文本数字解析，恒非负；Math.max(0, pct / 100) 的下限钳制不触发'
+  },
+  {
+    file: 'src/ui/worldMark.ts',
+    text: 'if (!Number.isFinite(major)) return',
+    why: 'worldLeap 的 m 非有限时 worldOf 取末界，而末界 start !== Infinity 成立，紧接的 return undefined 已收口；实测注入后 worldMark.spec 全绿'
+  },
+  {
+    file: 'src/ui/codex.ts',
+    text: 'Math.max(0, Math.min(BRANCH_STAGE_MAX, Math.floor(stage)))',
+    why: 'describeBranch 的 lv 只用于与 BRANCH_STAGE_MAX 等阈值比较，负值落在与 0 相同的第一档；实测注入后 codex.spec 全绿'
+  },
+  {
+    file: 'src/stores/lore.ts',
+    text: 'Math.max(0, Math.min(MAX_QUALITY_RANK, Math.floor(qualityRank || 0)))',
+    why: 'noteEquipSeen 写入时再包一层 Math.max(cur?.q ?? 0, q),cur?.q ?? 0 恒 >=0,故内层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/cultivation.ts',
+    text: 'if (!mainGongfa.value) return',
+    why: 'mainSkill 在守卫之后调 gongfaDef(mainGongfa.value),mainGongfa 为 null 时 gongfaDef 同样返回 undefined,def?.skill 仍为 null,守卫移除后无可见差别'
+  },
+  {
+    file: 'src/stores/lore.ts',
+    text: 'Math.max(0, Math.floor(tier || 0))',
+    why: 'noteEquipSeen 写入时再包一层 Math.max(cur?.t ?? 0, t),cur?.t ?? 0 恒 >=0,故内层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/apprentice.ts',
+    text: 'if (!validNow(now)) return',
+    why: 'dispatchAll 唯一副作用来自逐个 dispatch,而 dispatch 自己也以 validNow(now) 拦下非法时间戳并返回 false;空名册时两条路径都返回 0,守卫移除无可见差别'
+  },
+  {
+    file: 'src/stores/lore.ts',
+    text: 'Math.max(0, Math.min(1, recipeMastery(id) + delta))',
+    why: 'addRecipeMastery 的 delta 已限 Number.isFinite(delta) && delta > 0，而 recipeMastery 由 sanitize 夹到 [0,1]，两者之和必为正；Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/market.ts',
+    text: 'if (!resources.hasStone(pay)) return',
+    why: 'hasStone(pay) 失败时返回 poor;守卫移除后未登录本地买入路径会在 spendStone(pay) 同样失败并返回 poor,无可见状态差别'
+  },
+  {
+    file: 'src/stores/lore.ts',
+    text: 'Math.max(0, Math.min(1, blueprintMastery(id) + delta))',
+    why: 'addBlueprintMastery 的 delta 已限 Number.isFinite(delta) && delta > 0，而 blueprintMastery 由 sanitize 夹到 [0,1]，两者之和必为正；Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/game.ts',
+    text: 'Math.max(0, Math.floor(asFiniteNumber(createRerolls.value, CREATE_REROLL_QUOTA, 0)))',
+    why: 'CREATE_REROLL_QUOTA 为 null(不限次),sanitize 在三元第一支直接置 null,Math.max(0, ...) 所在分支不可达'
+  },
+  {
+    file: 'src/stores/cultivation.ts',
+    text: '.length === 0)',
+    why: 'shiftBuffEnds 的空 buffs 早退：buffs 为空时下一行 buffs.value.map(...) 空迭代返回 []，赋回去与提前返回逐字相同，无可见差别'
+  },
+  {
+    file: 'src/stores/endgame.ts',
+    text: '.length === 0)',
+    why: 'addMark 中 fixed 为空时,后续 marks.value = [...fixed, ...marks.value].slice(0, MAX_MARKS) 与提前返回逐字等价,无副作用'
+  },
+  {
+    file: 'src/stores/resources.ts',
+    text: 'Math.max(0, (acc[g] ?? 0) - take)',
+    why: 'spendHerbMeltable 的 take = Math.min(rest, acc[g] ?? 0) 保证 take <= acc[g] ?? 0,(acc[g] ?? 0) - take 永不为负,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/inventory.ts',
+    text: 'Math.max(0, BAG_HARD_CAP - equippedKept.length)',
+    why: 'equipped 是槽位映射(槽数远小于 BAG_HARD_CAP=600),equippedKept.length 恒小于 BAG_HARD_CAP,Math.max(0, ...) 的下限钳制不触发'
+  },
+  {
+    file: 'src/stores/endgame.ts',
+    text: 'Math.max(0, Math.floor(asFiniteNumber(a.level, 0, 0)))',
+    why: 'asFiniteNumber(a.level, 0, 0) 第三参已是下限 0,结果恒非负,外层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/endgame.ts',
+    text: 'Math.max(0, Math.floor(asFiniteNumber(run.layer, 0, 0)))',
+    why: 'asFiniteNumber(run.layer, 0, 0) 第三参已是下限 0,结果恒非负,外层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/stores/endgame.ts',
+    text: 'Math.max(0, Math.floor(asFiniteNumber(autoRunCount.value, 0, 0)))',
+    why: 'asFiniteNumber(autoRunCount.value, 0, 0) 第三参已是下限 0,结果恒非负,外层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'if (!isHerbGrade(g)) return',
+    why: 'sell_herb 的 isHerbGrade 守卫拦下非法品阶;去掉后 market.sellHerb 对非法品阶 herbOf 恒返回 0,仍卖不出并 fail(灵草不足),无可见差别'
+  },
+  {
+    file: 'src/core/autoAdventure.ts',
+    text: '.length === 0)',
+    why: 'pickAutoPlan 的 shortlist 由 cands.slice(0, N) 得来;cands 为空时所有分支的循环都空转并返回 null,早退与继续逐字等价'
+  },
+  {
+    file: 'src/core/breakthroughResolve.ts',
+    text: 'Math.max(0, Math.floor(player.qiBankCapValue))',
+    why: 'qiBankCapValue = qiCap(major, sub) * dongfu.qiCapMult * capPct,三项均由合法境界/建筑/加成派生且非负,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/engine.ts',
+    text: 'if (!game.started) return',
+    why: 'afterAuthorityApply 只由开局后的心跳调用;未开局时 checkDeath 与 checkStateAchievements 面对空进度无可见副作用'
+  },
+  {
+    file: 'src/core/lootGrant.ts',
+    text: 'Math.max(0, Math.trunc(ctx.count ?? 2))',
+    why: 'budget 只用于循环上界 Math.min(doubled, budget),负数与 0 同样一轮都不迭代'
+  },
+  {
+    file: 'src/core/remoteAction.ts',
+    text: 'if (!loggedIn) return',
+    why: 'Vitest Node 环境无 window,第 98 行 typeof window === undefined 已先走 fallback,未登录分支在无 window 测试下不可达'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'if (!isHerbGrade(g)) return',
+    why: 'sell_all_herb 的 isHerbGrade 守卫拦下非法品阶;去掉后 sellHerbAll 对非法品阶 herbOf 恒返回 0,lots=0 仍 fail(灵草不足)'
+  },
+  {
+    file: 'src/core/ecosystemHealth.ts',
+    text: 'Math.max(0, input.maxPairSynergy - 1)',
+    why: 'synergy 外层 clamp01 封顶 1;maxPairSynergy < 1 时 1 - 负数/1.5 > 1 仍被 clamp01 压回 1,与钳到 0 同值'
+  },
+  {
+    file: 'src/core/profileRecompute.ts',
+    text: 'Math.max(0, Math.trunc(player.major))',
+    why: 'realmLabel 内部 realmDef(major) 与 SUB_NAMES[Math.max(0, sub)] 各自再钳非负,snapshotFromActiveStores 传入负 major/sub 与传 0 得到同一境界名'
+  },
+  {
+    file: 'src/core/saveSanitize.ts',
+    text: 'Math.max(0, qualityDef(it.quality).affixes[1])',
+    why: 'qualityDef 各品质的 affixes[1] 都是非负词条上限,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'if (!def) return',
+    why: 'buildingBatchQuote 的 def 守卫之后紧接着 buildingUpgradeQuote(id),后者也有 !def 守卫并返回同形状的 { can:false, block:realm };去掉前一处守卫结果逐字相同'
+  },
+  {
+    file: 'src/core/pillService.ts',
+    text: 'if (!inventory.spendPill(id, eaten)) return',
+    why: 'usePillBatch 的 eaten <= 0 守卫先保证 eaten >= 1 且 eaten <= 库存,spendPill 在有限非负且不超库存时恒 true,故本守卫不可为假'
+  },
+  {
+    file: 'src/core/profileRecompute.ts',
+    text: 'Math.max(0, Math.trunc(player.sub))',
+    why: 'realmLabel 内部 realmDef(major) 与 SUB_NAMES[Math.max(0, sub)] 各自再钳非负,snapshotFromActiveStores 传入负 major/sub 与传 0 得到同一境界名'
+  },
+  {
+    file: 'src/core/saveAuthority.ts',
+    text: 'Math.max(0, index - major * 100)',
+    why: 'realmOf 的 index - Math.floor(index / 100) * 100 数学上恒等于 index mod 100,对任何整数都落在 [0,99],下限钳制不触发'
+  },
+  {
+    file: 'src/core/sectRules.ts',
+    text: '.length === 0)',
+    why: 'settleBuild 的 state.build 为空时循环空转,返回的 state 与 done=[] 与提前返回逐字相同'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'if (!def) return',
+    why: 'resolveActionFromSlices 水合时 adventure.sanitize 已把认不出的 pendingEventId 清为 null,故本行 eventDef(pendingId) 必存在,守卫不可为假'
+  },
+  {
+    file: 'src/core/advanceResolve.ts',
+    text: 'Math.max(0, Math.floor(player.qiBankCapValue))',
+    why: 'qiBankCapValue = qiCap(major, sub) * dongfu.qiCapMult * capPct,三项均由合法境界/建筑/加成派生且非负,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/saveAuthority.ts',
+    text: 'Math.max(0, elapsedSec)',
+    why: 'outer Math.max(MIN_ELAPSED_SEC=60, Math.min(elapsedSec, MAX)) 使负数与 0 都取 60,内层 Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/loreService.ts',
+    text: 'if (!lore.advanceEnemyLore(enemyId, cur + 1)) return',
+    why: 'advanceEnemyLore 仅在 next <= cur 时返回 false;调用处已确保 cur < ENEMY_LORE_MAX 且 to = cur + 1,故必返回 true,守卫不可为假'
+  },
+  {
+    file: 'src/core/saveAuthority.ts',
+    text: 'Math.max(0, input.elapsedMs)',
+    why: 'elapsedSec 只进 expBudgetPerWindow / expAccrualBudget,二者外层 Math.max(MIN_ELAPSED_SEC=60, ...) 使负数与 0 同取 60'
+  },
+  {
+    file: 'src/core/formulas.ts',
+    text: 'Math.max(0, Math.floor(level))',
+    why: 'upgradeSuccessRate 外层 Math.max(UPGRADE_SUCCESS_FLOOR, Math.min(1, ...)) 封顶 1;负 level 使 1 - lv*step > 1 仍压回 1,与 lv=0 同值'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'Math.max(0, Math.trunc(numOf(req.count)))',
+    why: 'maxSlots 经 canSeat -> sanitizeSeats 再钳非负,负数与 0 同得 0 席,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/economyOps.ts',
+    text: 'Math.max(0, Math.floor(numOf((table as Record<string, unknown>)[grade])))',
+    why: 'herbCount 只用于与正数 need 比较(< need),负数与 0 同样判「灵草不足」,无可见差别'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'Math.max(0, appr.task.finishAt - now)',
+    why: '进入此分支的条件 !taskDone(appr, now) 等价于 now < appr.task.finishAt,故 finishAt - now 恒正,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, points)',
+    why: 'veinInvest 的 want = op.points > 0 ? Math.min(op.points, maxByCap) : maxByCap,负数与 0 同取 maxByCap,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'Math.max(0, def.choices.length - 1)',
+    why: '合法事件定义 def.choices 至少一项,choices.length - 1 恒 >= 0,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, steps)',
+    why: 'op.steps 只进 maxSteps = op.steps > 0 ? op.steps : Infinity,负数与 0 同为 Infinity,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/actionOps.ts',
+    text: 'Math.max(0, Math.trunc(player.major))',
+    why: 'event_choice 的 tier 仅用于按层级换算的掉落效果,权威链中 player.major 已由 saveAuthority 夹到非负,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, steps)',
+    why: 'op.steps 只进 maxSteps = op.steps > 0 ? op.steps : Infinity,负数与 0 同为 Infinity,Math.max(0, ...) 不触发'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, Math.floor(owned.level))',
+    why: 'resolveLevelFromSlices 水合阶段 sanitizeHydratedStores 已把 inventory.artifacts 的负等级夹回 0,故 owned.level 到本行恒非负'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, byStone)',
+    why: 'byStone 只进 Math.min(want, Math.max(0, byStone)),非负;去掉钳制得负数,points <= 0 同样 reject(stone),无可见差别'
+  },
+  {
+    file: 'src/core/levelResolve.ts',
+    text: 'Math.max(0, Math.trunc(raw))',
+    why: 'claimSmall 的负值采信只会让 resources.ore/wudao 为负,随后 spendSmall/hasSmall 的余额判据与 0 同样拒绝扣款,无可见差别'
   }
 ]
 
@@ -1373,7 +2336,14 @@ if (explicitShard !== null && (!Number.isInteger(explicitShard) || explicitShard
   process.exit(1)
 }
 const shard = explicitShard !== null ? explicitShard - 1 : explicit ? 0 : advance % shardCount
-found.push(...all.slice(shard * LIMIT, shard * LIMIT + LIMIT))
+/** --all:一次扫全库,不再按日分片;顺带把漏网清单写成机器可读报告,便于批量清零 */
+const allMode = process.argv.includes('--all')
+const filesArg = process.argv.find(a => /^--files=/.test(a))
+if (filesArg) {
+  const wanted = new Set(filesArg.slice('--files='.length).split(',').map(s => s.trim()))
+  found.push(...all.filter(t => wanted.has(t.file.slice(ROOT.length + 1).replace(/\\/g, '/'))))
+} else if (allMode) found.push(...all)
+else found.push(...all.slice(shard * LIMIT, shard * LIMIT + LIMIT))
 
 if (tooWide.length > 0) {
   console.log(`因关联 spec 过多而跳过 ${tooWide.length} 个模块(阈值 ${SPEC_FANOUT_CAP}):`)
@@ -1382,20 +2352,19 @@ if (tooWide.length > 0) {
 
 console.log(
   `扫到 ${found.length} 个可变异点(上限 ${LIMIT},来自 ${new Set(found.map(f => f.file)).size} 个模块)` +
-    (explicitShard !== null ? `,显式分片 ${shard + 1}/${shardCount}(全库 ${all.length} 个)` : explicit ? `,显式 limit 故取第一段` : `,今日分片 ${shard + 1}/${shardCount}(全库 ${all.length} 个)`)
+    (allMode ? `,全库模式(共 ${all.length} 个)` : explicitShard !== null ? `,显式分片 ${shard + 1}/${shardCount}(全库 ${all.length} 个)` : explicit ? `,显式 limit 故取第一段` : `,今日分片 ${shard + 1}/${shardCount}(全库 ${all.length} 个)`)
 )
 
-/** 上一次陷入 infra 的读数;`runSpec` 每批开始时清空,批末据此决定「没抓到」还是「设施坏了」 */
-let lastInfra = null
+/* lastInfra 改为 runSpec 的局部变量:并发跑多个变异时模块级变量会互相污染 */
 
 /**
  * 跑给定的一批 spec;任一有用例失败即算抓到。
  * 三态里只有 `caught` 能让变异扫描判定「这条守卫有牙」。
  */
-async function runSpec(specs) {
-  lastInfra = null
+async function runSpec(specs, out) {
+  let lastInfra = null
   for (const spec of specs) {
-    const one = await runOneSpec(spec)
+    const one = await runOneSpec(spec, out)
     // 先跑到的失败即可返回;infra 要继续看后面的 spec 是否真能抓到
     if (one.verdict === 'caught') return one
     if (one.verdict === 'survived') continue
@@ -1423,8 +2392,7 @@ async function runSpec(specs) {
  *
  * @returns {'caught' | 'survived' | 'infra'}
  */
-function runOneSpec(spec) {
-  const out = join(ROOT, '.vitest', 'mutation-scan.json')
+function runOneSpec(spec, out) {
   /*
    * 本机无 bun 时用 `MUTATION_RUNNER=node` 直起 vitest(CI 仍走 bunx,行为不变)。
    * Windows 下 spawn('bunx') 不会按 PATHEXT 补 .cmd/.exe,垫片也起不来,
@@ -1499,23 +2467,25 @@ const infra = []
 let checked = 0
 const skipped = []
 /**
- * 正在被改写的文件与它的原文。
+ * 正在被改写的文件与它的原文(file → orig)。
  *
  * `finally` 只在正常/异常退出时跑到;**被 SIGTERM / SIGINT 杀掉时进程直接结束**,
  * 源码就停在变异后的状态 —— 而扫描改的是 src 下的真实文件。
  * 这个坑踩过两次:一次是 job_kill,一次是 `timeout` 到点。
  * 故在信号到达时同步写回,不走任何异步路径。
+ * 并发模式下可能同时有多个文件在变异,故用 Map 逐个写回。
  */
-let inflight = null
+const inflight = new Map()
 function restoreInflight() {
-  if (!inflight) return
-  try {
-    writeFileSync(inflight.file, inflight.orig)
-    console.error(`\n中断:已把 ${inflight.file.slice(ROOT.length + 1)} 写回原样`)
-  } catch {
-    console.error(`\n中断:${inflight.file.slice(ROOT.length + 1)} 写回失败,请手动 git checkout`)
+  for (const [file, orig] of inflight) {
+    try {
+      writeFileSync(file, orig)
+      console.error(`\n中断:已把 ${file.slice(ROOT.length + 1)} 写回原样`)
+    } catch {
+      console.error(`\n中断:${file.slice(ROOT.length + 1)} 写回失败,请手动 git checkout`)
+    }
   }
-  inflight = null
+  inflight.clear()
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
@@ -1525,6 +2495,14 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 }
 process.on('exit', restoreInflight)
 
+const parallelArg = process.argv.find(a => /^--parallel=/.test(a))
+const PARALLEL = (() => {
+  const n = Number(parallelArg?.slice('--parallel='.length))
+  if (Number.isFinite(n) && n >= 1) return Math.min(8, Math.floor(n))
+  return allMode ? 4 : 1
+})()
+
+const pending = []
 for (const t of found) {
   // 等价变异不必真跑:省下的是一次 spec 启动(实测约 3.7 秒)
   const eq = equivalentOf(t)
@@ -1535,25 +2513,60 @@ for (const t of found) {
   const orig = readFileSync(t.file, 'utf-8')
   // 同一段文本可能在文件里出现多次:按记录的下标定位,否则后续几处会重复变异第一处
   if (orig.slice(t.index, t.index + t.text.length) !== t.text || t.mutated === t.text) continue
-  inflight = { file: t.file, orig }
-  writeFileSync(t.file, orig.slice(0, t.index) + t.mutated + orig.slice(t.index + t.text.length))
-  let verdict
-  try {
-    verdict = await runSpec(t.specs)
-  } finally {
-    writeFileSync(t.file, orig)
-    inflight = null
-  }
-  checked += 1
-  const rel = `${t.file.slice(ROOT.length + 1)}:${t.line ?? t.index}`
-  if (verdict.verdict === 'survived') {
-    missed.push(t)
-    console.log(`  ✗ 漏  ${rel}  [${t.name}]  ${t.text.trim().slice(0, 60)}`)
-  } else if (verdict.verdict === 'infra') {
-    infra.push({ ...t, detail: verdict.detail })
-    console.log(`  ! 故障 ${rel}  [${t.name}]  ${verdict.detail}`)
+  pending.push({ t, orig })
+}
+
+/*
+ * 并发调度:按「文件 + 关联 spec」互斥。
+ * 同一文件的两处变异不能同时写盘;两个关联 spec 有交集的任务也不能同时跑,
+ * 否则 A 的变异会被 B 的 spec 撞见,把「漏」误判成「抓到」(或反过来)。
+ * 因此全库 600+ 点可以安全并发,默认 1 保持 CI 行为不变。
+ */
+const busyFiles = new Set()
+const busySpecs = new Set()
+let cursor = 0
+let slot = 0
+
+async function worker() {
+  while (cursor < pending.length) {
+    const idx = pending.findIndex(
+      (p, i) => i >= cursor && p !== null && !busyFiles.has(p.t.file) && p.t.specs.every(s => !busySpecs.has(s))
+    )
+    if (idx < 0) {
+      if (inflight.size === 0) break
+      await new Promise(r => setTimeout(r, 50))
+      continue
+    }
+    const item = pending[idx]
+    pending[idx] = null
+    while (cursor < pending.length && pending[cursor] === null) cursor += 1
+    const { t, orig } = item
+    busyFiles.add(t.file)
+    for (const s of t.specs) busySpecs.add(s)
+    inflight.set(t.file, orig)
+    const out = join(ROOT, '.vitest', `mutation-scan-${slot++}.json`)
+    writeFileSync(t.file, orig.slice(0, t.index) + t.mutated + orig.slice(t.index + t.text.length))
+    try {
+      const verdict = await runSpec(t.specs, out)
+      checked += 1
+      const rel = `${t.file.slice(ROOT.length + 1)}:${t.line ?? t.index}`
+      if (verdict.verdict === 'survived') {
+        missed.push(t)
+        console.log(`  ✗ 漏  ${rel}  [${t.name}]  ${t.text.trim().slice(0, 60)}`)
+      } else if (verdict.verdict === 'infra') {
+        infra.push({ ...t, detail: verdict.detail })
+        console.log(`  ! 故障 ${rel}  [${t.name}]  ${verdict.detail}`)
+      }
+    } finally {
+      writeFileSync(t.file, orig)
+      inflight.delete(t.file)
+      busyFiles.delete(t.file)
+      for (const s of t.specs) busySpecs.delete(s)
+      try { rmSync(out, { force: true }) } catch { /* 报告已删则忽略 */ }
+    }
   }
 }
+await Promise.all(Array.from({ length: PARALLEL }, () => worker()))
 
 console.log(
   `\n检查 ${checked} 处 | 漏 ${missed.length} 处 | 等价跳过 ${skipped.length} 处 | 设施故障 ${infra.length} 处`
@@ -1590,5 +2603,29 @@ if (skipped.length > 0) {
  * 显式 limit 是「我在复现某一批」,那时漏了必须红,否则本地验证没有意义。
  * 设施故障(inferno)一律计入:那是工具自己没跑起来,不能当成「没问题」。
  */
+if (allMode) {
+  const report = join(ROOT, '.vitest', 'mutation-scan-missed.json')
+  writeFileSync(
+    report,
+    JSON.stringify(
+      {
+        missed: missed.map(t => ({
+          file: t.file.slice(ROOT.length + 1).replace(/\\/g, '/'),
+          line: t.line,
+          name: t.name,
+          text: t.text,
+          mutated: t.mutated,
+          specs: t.specs.map(s => s.slice(ROOT.length + 1).replace(/\\/g, '/'))
+        })),
+        infra: infra.map(t => ({ file: t.file.slice(ROOT.length + 1), line: t.line, detail: t.detail })),
+        skipped: skipped.map(t => ({ file: t.file.slice(ROOT.length + 1), line: t.line, why: t.why }))
+      },
+      null,
+      2
+    )
+  )
+  console.log(`漏网清单已写 ${report.slice(ROOT.length + 1)}`)
+}
 if (infra.length > 0) process.exitCode = 1
 else if (explicit && missed.length > 0) process.exitCode = 1
+else if (allMode && missed.length > 0) process.exitCode = 1

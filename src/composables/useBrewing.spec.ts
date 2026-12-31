@@ -174,3 +174,10 @@ describe('丹药签圆点只读静态段', () => {
     expect(view, '别再在模板算一遍 plan.rounds').not.toContain('recipes.value.some(r => r.plan.rounds > 0)')
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+
+import { useDongfuStore } from '@/stores/dongfu'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 useBrewing.ts:103 的坏值守卫', () => { const d = useDongfuStore(); d.levels.library = 0; expect(useBrewing().studyLine.value).toBe('') })
+})

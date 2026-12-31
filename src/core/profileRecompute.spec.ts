@@ -85,3 +85,9 @@ describe('档案快照复算 · 属性只认重推,不认存档自述', () => {
     expect(bogus).toEqual(plain)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_profileRecompute from '@/core/profileRecompute'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 profileRecompute.ts:92 的坏值守卫', () => { setActivePinia(createPinia()); const p = usePlayerStore(); Object.defineProperty(p, 'finalStats', { configurable: true, get: () => ({ attack: { m: Number.NaN, e: 0 }, defense: { m: 1, e: 0 }, maxHp: { m: 1, e: 0 } }) }); expect(MUT_profileRecompute.snapshotFromActiveStores()).toBeNull() })
+})

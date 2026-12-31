@@ -249,3 +249,9 @@ describe('进度 · 坏值不得穿成 NaN', () => {
     expect(progress(gn(200), gn(100))).toBe(1)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_gnum from '@/utils/gnum'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 gnum.ts:215 的坏值守卫', () => { expect(MUT_gnum.progress(MUT_gnum.gn(-1), MUT_gnum.gn(2))).toBe(0) })
+})

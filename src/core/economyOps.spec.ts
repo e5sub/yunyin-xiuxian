@@ -177,3 +177,15 @@ describe('经济 op 重放对账', () => {
     ).toBe(false)
   })
 })
+
+// === 变异扫描补网:坏值守卫 ===
+import * as MUT_economyOps from '@/core/economyOps'
+import { generateBounty } from '@/core/bountyService'
+describe('变异扫描补网 · 坏值守卫', () => {
+  it('漏网点 economyOps.ts:213 的坏值守卫', () => { expect(MUT_economyOps.resolveEconomyOp({ kind: 'bounty_claim', bountyIdx: 0 }, { now: 1000, bounty: { bountyAt: 1000, orders: 'bad' } } as never).ok).toBe(false) })
+  it('漏网点 economyOps.ts:217 的坏值守卫', () => { expect(MUT_economyOps.resolveEconomyOp({ kind: 'bounty_claim', bountyIdx: 0 }, { now: 1000, bounty: { bountyAt: 1000, orders: [] } } as never).ok).toBe(false) })
+  it('漏网点 economyOps.ts:255 的坏值守卫', () => { const orders = generateBounty(0, 1_700_000_000_000); const eqSlot = orders.find(o => o.kind === 'equip')!; const c = ctx({ bounty: { bountyAt: 1_700_000_000_000, orders: [eqSlot] } as never, inventory: { pills: {}, items: 'bad' } as never }); expect(MUT_economyOps.resolveEconomyOp({ kind: 'bounty_claim', bountyIdx: eqSlot.idx }, c).ok).toBe(false) })
+  it('漏网点 economyOps.ts:259 的坏值守卫', () => { const orders = generateBounty(0, 1_700_000_000_000); const eqSlot = orders.find(o => o.kind === 'equip')!; const c = ctx({ bounty: { bountyAt: 1_700_000_000_000, orders: [eqSlot] } as never, inventory: { pills: {}, items: [] } }); expect(MUT_economyOps.resolveEconomyOp({ kind: 'bounty_claim', bountyIdx: eqSlot.idx, bountyUid: 'ghost' }, c).reason).toBe('没有这件兵刃') })
+  it('漏网点 economyOps.ts:282 的坏值守卫', () => { expect(MUT_economyOps.resolveEconomyOp({ kind: 'cave_tour', eventId: 'field_1', optionIdx: 99 }, { now: 1000, major: 0 } as never).reason).toBe('没有这个选项') })
+  it('漏网点 economyOps.ts:156 的坏值守卫', () => { const ctx = { now: 1000, resources: { ore: 100 } }; expect(MUT_economyOps.resolveEconomyOp({ kind: 'market_sell_material', count: 1 }, { ...ctx, major: -3 } as never).stone).toEqual(MUT_economyOps.resolveEconomyOp({ kind: 'market_sell_material', count: 1 }, { ...ctx, major: 0 } as never).stone) })
+})
