@@ -371,3 +371,60 @@ describe('差事收割的云档对齐(1.79.23)', () => {
     expect(storeSrc, '工期也按回话设').toContain('seconds = started.seconds')
   })
 })
+
+describe('动作结算 · 祭炼位与出战灵兽(1.79.24)', () => {
+  function withArts(major: number): Record<string, unknown> {
+    const data = save()
+    ;(data.player as Record<string, unknown>).major = major
+    ;(data.inventory as Record<string, unknown>).artifacts = [
+      { defId: 'af_muyu', level: 0 },
+      { defId: 'af_lihuo', level: 0 }
+    ]
+    ;(data.inventory as Record<string, unknown>).equippedArtifacts = ['af_muyu']
+    return data
+  }
+
+  it('artifact_set 整份生效,补丁带上 equippedArtifacts;未持有与重复项被裁', async () => {
+    const data = withArts(3)
+    const r = await resolveActionFromSlices(
+      data,
+      { kind: 'artifact_set', ids: ['af_muyu', 'af_lihuo', 'af_ghost', 'af_lihuo'] },
+      { now: NOW }
+    )
+    expect(r!.ok).toBe(true)
+    expect(r!.patches.inventory?.equippedArtifacts, '换上的法宝要落进云档补丁').toEqual(['af_muyu', 'af_lihuo'])
+  })
+
+  it('artifact_set 按境界槽位上限裁,不接受超编列表', async () => {
+    const r = await resolveActionFromSlices(
+      withArts(0),
+      { kind: 'artifact_set', ids: ['af_muyu', 'af_lihuo'] },
+      { now: NOW }
+    )
+    expect(r!.ok).toBe(true)
+    // 水合时 player.sanitize 已按境界把超编列表裁到首件;结算后与修改前一致,故 diff 不带该键
+    expect(r!.patches.inventory?.equippedArtifacts ?? ['af_muyu']).toEqual(['af_muyu'])
+  })
+
+  it('pet_set 已收藏灵兽才出战,空串暂别;野 id 与未收藏被拒', async () => {
+    const data = save()
+    data.quests = { collections: { pet: ['pet_qingyu'] } }
+    const r = await resolveActionFromSlices(data, { kind: 'pet_set', id: 'pet_qingyu' }, { now: NOW })
+    expect(r!.ok).toBe(true)
+    expect(r!.patches.player?.petId, '出战灵兽要落进云档补丁').toBe('pet_qingyu')
+
+    const worn = save()
+    worn.quests = { collections: { pet: ['pet_qingyu'] } }
+    ;(worn.player as Record<string, unknown>).petId = 'pet_qingyu'
+    const off = await resolveActionFromSlices(worn, { kind: 'pet_set', id: '' }, { now: NOW })
+    expect(off!.ok).toBe(true)
+    expect(off!.patches.player?.petId, '暂别要把 petId 清空并落进补丁').toBeNull()
+
+    const ghost = await resolveActionFromSlices(data, { kind: 'pet_set', id: 'pet_ghost' }, { now: NOW })
+    expect(ghost!.ok).toBe(false)
+    expect(ghost!.patches).toEqual({})
+    const unowned = await resolveActionFromSlices(data, { kind: 'pet_set', id: 'pet_huoque' }, { now: NOW })
+    expect(unowned!.ok).toBe(false)
+    expect(unowned!.patches).toEqual({})
+  })
+})

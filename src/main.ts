@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core'
 import App from './App.vue'
 import { router } from './router'
 import { initAccountScope, migrateLocalSchema, preflightScan, STORE_NAMES } from './utils/storage'
+import { installAntiDebug } from './utils/antiDebug'
 import { sanitizeAllStores } from './stores/sanitizeAll'
 import { useUiStore } from './stores/ui'
 import { summarizeError, useDiagStore } from './stores/diag'
@@ -99,5 +100,12 @@ if (import.meta.env.PROD && !isLocalShell && 'serviceWorker' in navigator) {
       .catch(() => {
         /* 注册失败静默:可降级,见 public/sw.js */
       })
+  })
+}
+
+// 增强版禁 F12 调试:仅生产网页端启用;dev / 原生壳 / ?devtools=1 由模块内再判一次
+if (import.meta.env.PROD && !isLocalShell) {
+  installAntiDebug({
+    onDetect: () => useUiStore().toast('本游戏不开放开发者工具,请正常游玩', 'warn')
   })
 }

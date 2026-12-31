@@ -172,6 +172,7 @@
   import { petDef, PETS } from '@/data/pets'
   import { PERSONALITY_NAMES, personalityDesc } from '@/core/petPersonality'
   import { personalityMark, personalityTiltRows } from '@/ui/personalityMark'
+  import { reportPetChange, reportTitleChange } from '@/core/remoteAction'
   import { petTraitText } from '@/ui/itemText'
   import { qualityDef, qualityTextColor } from '@/data/qualities'
   import { beastCrest, familyRoster } from '@/ui/beastCrest'
@@ -233,6 +234,7 @@
     const def = TITLES.find(t => t.id === id)
     const wearing = player.titleId === id
     player.setTitle(wearing ? null : id)
+    reportTitleChange()
     if (def) ui.toast(wearing ? `卸下「${def.name}」` : `佩上「${def.name}」`, 'info')
   }
 
@@ -271,6 +273,7 @@
     const def = petDef(id)
     const active = player.petId === id
     player.setPet(active ? null : id)
+    reportPetChange()
     if (def) ui.toast(active ? `「${def.name}」已暂别` : `唤来「${def.name}」`, 'info')
   }
 </script>

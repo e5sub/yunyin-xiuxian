@@ -6,7 +6,7 @@ import { add, cmp, gn, gnZero } from '@/utils/gnum'
 import { persistConfig } from '@/utils/storage'
 import { resolveEquipStats } from '@/core/equipGen'
 import { mergeMods } from '@/core/statsCalc'
-import { reportEquipChange } from '@/core/remoteAction'
+import { reportArtifactChange, reportEquipChange } from '@/core/remoteAction'
 import { useLoreStore } from '@/stores/lore'
 import { usePlayerStore } from '@/stores/player'
 import { ARTIFACT_MAX_LEVEL, ARTIFACT_MAX_SLOTS, artifactDef, artifactValue } from '@/data/artifacts'
@@ -474,6 +474,7 @@ export const useInventoryStore = defineStore(
       if (!artifactDef(defId) || !artifacts.value.some(a => a.defId === defId)) return 'rejected'
       if (equippedArtifacts.value.includes(defId)) {
         equippedArtifacts.value = equippedArtifacts.value.filter(id => id !== defId)
+        reportArtifactChange()
         return 'unequipped'
       }
       if (!Number.isFinite(maxSlots)) return 'rejected'
@@ -481,6 +482,7 @@ export const useInventoryStore = defineStore(
       if (slots < 1) return 'rejected'
       if (equippedArtifacts.value.length < slots) {
         equippedArtifacts.value = [...equippedArtifacts.value, defId]
+        reportArtifactChange()
         return 'equipped'
       }
       /**
@@ -490,6 +492,7 @@ export const useInventoryStore = defineStore(
        */
       const kept = slots > 1 ? equippedArtifacts.value.slice(-(slots - 1)) : []
       equippedArtifacts.value = [...kept, defId]
+      reportArtifactChange()
       return 'replaced'
     }
 

@@ -30,6 +30,9 @@ import { useMarketStore } from '@/stores/market'
 import { useApprenticeStore } from '@/stores/apprentice'
 import { useAdventureStore } from '@/stores/adventure'
 import { useSectStore } from '@/stores/sect'
+import { useQuestsStore } from '@/stores/quests'
+import { ARTIFACT_MAX_SLOTS, artifactSlotsFor } from '@/data/artifacts'
+import { petDef } from '@/data/pets'
 import { SLICE_FACTORIES, diffSlices, hydrationNoise, isPlainObject, stateClone } from './sliceStores'
 import { sanitizeHydratedStores } from './saveSanitize'
 import { checkAchievements, checkStateAchievements } from './progress'
@@ -333,6 +336,34 @@ async function runAction(req: ActionRequest): Promise<ActionResult> {
       const maxSlots = Math.max(1, Math.trunc(numOf(req.count)) || 1)
       const out = inventory.toggleArtifact(id, maxSlots)
       return out === 'rejected' ? fail('法宝格已满') : { ok: true, patches: {}, payload: out }
+    }
+    case 'artifact_set': {
+      /*
+       * 祭炼位整份绝对同步(与 equip_set 同口径):客户端祭炼/收回/构筑还原都带齐整张列表,
+       * 撞 250ms 动作闸门时靠退避重试,任一发生效即完成同步,不挑到达顺序。
+       * 逐项核对已拥有、去重、按境界槽位上限裁 —— 不采信客户端的槽数与未持有之件。
+       */
+      const rawIds = Array.isArray(req.ids) ? req.ids : []
+      const owned = new Set(inventory.artifacts.map(a => a.defId))
+      const cap = Math.min(ARTIFACT_MAX_SLOTS, Math.max(1, Math.floor(artifactSlotsFor(player.major))))
+      const ids: string[] = []
+      for (const raw of rawIds) {
+        const defId = strOf(raw)
+        if (!owned.has(defId) || ids.includes(defId)) continue
+        ids.push(defId)
+      }
+      inventory.equippedArtifacts = ids.slice(0, cap)
+      return { ok: true, patches: {} }
+    }
+    case 'pet_set': {
+      // 出战灵兽绝对同步:空串 = 暂别;须是已收入图鉴的灵兽,不接受直注未获得之件
+      const petId = strOrNull(req.id)
+      if (petId !== null) {
+        const owned = useQuestsStore().collections.pet
+        if (!petDef(petId) || !Array.isArray(owned) || !owned.includes(petId)) return fail('尚无此灵兽')
+      }
+      player.setPet(petId)
+      return { ok: true, patches: {} }
     }
     case 'gongfa_equip_main': {
       return cultivation.equipMain(id) ? { ok: true, patches: {} } : fail('装配失败')

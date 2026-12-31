@@ -20,7 +20,7 @@ import {
 } from '@/ui/inventoryText'
 import { detectBuild } from './buildDetect'
 import { effectiveSubs } from './gongfaSeats'
-import { reportAction } from './remoteAction'
+import { reportAction, reportArtifactChange } from './remoteAction'
 
 /** 保存当前构筑为快照 */
 export function captureLoadout(name: string): Loadout | null {
@@ -127,6 +127,8 @@ export function applyLoadout(id: string): boolean {
   missing += unownedArts.length + overflowArts.length
   for (const a of [...unownedArts, ...overflowArts]) missingNames.push(artifactDef(a)?.name ?? a)
   inventory.equippedArtifacts = validArts
+  // 法宝位整份同步(与手动祭炼同一出口):构筑还原不落云档的话,下一拍心跳会把法宝盖回旧套
+  reportArtifactChange()
 
   // 槽位不够与「没学过/没收藏」解法不同,原因一并交给文案层
   const slotLimited = overflowSubs.length + overflowArts.length > 0

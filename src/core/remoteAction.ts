@@ -144,29 +144,32 @@ type Echo = (r: ActionResultEcho) => void
  *
  * 防抖时戳:略大于服务端 250ms 动作闸门,连换只发最后一发完整快照。
  */
-let equipSyncTimer: ReturnType<typeof setTimeout> | undefined
-const EQUIP_SYNC_DELAY_MS = 300
+const SYNC_DELAY_MS = 300
+/** 按动作类别分路防抖:法宝与灵兽同拍改动时互不吞掉对方 */
+const syncTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-export function reportEquipChange(): void {
-  if (typeof window === 'undefined') return
-  if (equipSyncTimer !== undefined) clearTimeout(equipSyncTimer)
-  equipSyncTimer = setTimeout(() => {
-    equipSyncTimer = undefined
+/**
+ * 绝对状态同步的公共管道:整份快照上报、防抖、429 退避重试,不把回包 $patch 回本地。
+ *
+ * 为什么整份快照而非逐件增量:
+ *   连点换件会撞 /action 的 250ms 限速,丢掉的那一发就让云档停在旧状态,
+ *   下一次心跳把刚换好的装备/法宝/灵兽整片拽回 —— 表现为「换了没生效,重登又变回去」。
+ *   整份快照幂等:任一发到达即为完整同步,不挑到达顺序;429 退避兜住连点。
+ *   不回包 $patch 是刻意与 reportAction 相反的选择:乱序回包会把新状态盖回旧状态。
+ */
+function syncAbsoluteState(key: string, params: () => ({ kind: string } & Record<string, unknown>) | null): void {
+  const prev = syncTimers.get(key)
+  if (prev !== undefined) clearTimeout(prev)
+  const timer = setTimeout(() => {
+    syncTimers.delete(key)
     try {
       if (!useAuthStore().loggedIn) return
-      const inv = sliceStoreOf('inventory')
-      if (inv === undefined) return
-      const equipped = (inv.$state as { equipped?: unknown }).equipped
-      /*
-       * equip_set 是绝对状态同步(整份 equipped 覆盖,非增量),429 重试不构成双份 ——
-       * 此前 429 时云档没记穿戴,心跳一拍把本地穿戴顶回,表现为「装备还原了」。
-       * 连穿几件(每件一次防抖上报)会撞 /action 的 250ms 限速,这里退避兜住。
-       * 其余失败维持旁路口径:下一拍心跳/动作由云档收口。
-       */
+      const req = params()
+      if (req === null) return
       void (async (): Promise<void> => {
         for (let i = 0; i < 4; i++) {
           try {
-            await cloudApi.actionOp({ kind: 'equip_set', equipped: equipped ?? {} })
+            await cloudApi.actionOp(req)
             return
           } catch (e) {
             if (!(e instanceof CloudError && e.status === 429)) return
@@ -178,7 +181,51 @@ export function reportEquipChange(): void {
     } catch {
       // 取 auth / store 抛错也不该影响本地穿戴本身
     }
-  }, EQUIP_SYNC_DELAY_MS)
+  }, SYNC_DELAY_MS)
+  syncTimers.set(key, timer)
+}
+
+export function reportEquipChange(): void {
+  if (typeof window === 'undefined') return
+  syncAbsoluteState('equip_set', () => {
+    const inv = sliceStoreOf('inventory')
+    if (inv === undefined) return null
+    const equipped = (inv.$state as { equipped?: unknown }).equipped
+    return { kind: 'equip_set', equipped: equipped ?? {} }
+  })
+}
+
+/** 祭炼位整份同步:手动祭炼/收回、构筑一键还原都走它 */
+export function reportArtifactChange(): void {
+  if (typeof window === 'undefined') return
+  syncAbsoluteState('artifact_set', () => {
+    const inv = sliceStoreOf('inventory')
+    if (inv === undefined) return null
+    const equippedArtifacts = (inv.$state as { equippedArtifacts?: unknown }).equippedArtifacts
+    return { kind: 'artifact_set', ids: Array.isArray(equippedArtifacts) ? equippedArtifacts : [] }
+  })
+}
+
+/** 出战灵兽同步:暂别传空串 */
+export function reportPetChange(): void {
+  if (typeof window === 'undefined') return
+  syncAbsoluteState('pet_set', () => {
+    const player = sliceStoreOf('player')
+    if (player === undefined) return null
+    const petId = (player.$state as { petId?: unknown }).petId
+    return { kind: 'pet_set', id: typeof petId === 'string' ? petId : '' }
+  })
+}
+
+/** 佩戴称号同步:卸下传空串 */
+export function reportTitleChange(): void {
+  if (typeof window === 'undefined') return
+  syncAbsoluteState('title', () => {
+    const player = sliceStoreOf('player')
+    if (player === undefined) return null
+    const titleId = (player.$state as { titleId?: unknown }).titleId
+    return { kind: 'title', id: typeof titleId === 'string' ? titleId : '' }
+  })
 }
 
 /**

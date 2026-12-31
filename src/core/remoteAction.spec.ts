@@ -22,9 +22,10 @@ vi.mock('@/services/cloud', async importOriginal => {
   }
 })
 
-import { reportAction, resyncFromCloud, runActionAwait } from './remoteAction'
+import { reportAction, reportPetChange, reportTitleChange, resyncFromCloud, runActionAwait } from './remoteAction'
 import { useAuthStore } from '@/stores/auth'
 import { useInventoryStore } from '@/stores/inventory'
+import { usePlayerStore } from '@/stores/player'
 import { useResourcesStore } from '@/stores/resources'
 
 /**
@@ -206,6 +207,78 @@ describe('穿戴同步 · equip_set(1.79.7)', () => {
     vi.advanceTimersByTime(400)
     expect(actionOp).toHaveBeenCalledTimes(1)
     expect(actionOp.mock.calls[0]![0].equipped.weapon).toBeUndefined()
+  })
+})
+
+describe('祭炼位 / 灵兽 / 称号同步(1.79.24)', () => {
+  beforeEach(() => {
+    withWindow()
+    setActivePinia(createPinia())
+    actionOp.mockReset()
+    actionResync.mockReset()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('连换法宝合并为一发整张 artifact_set,带最终快照', () => {
+    login(true)
+    const inv = useInventoryStore()
+    inv.artifacts = [
+      { defId: 'af_muyu', level: 0 },
+      { defId: 'af_lihuo', level: 0 },
+      { defId: 'af_xuantian', level: 0 }
+    ]
+    inv.toggleArtifact('af_muyu', 2)
+    vi.advanceTimersByTime(100)
+    inv.toggleArtifact('af_lihuo', 2)
+    vi.advanceTimersByTime(100)
+    inv.toggleArtifact('af_xuantian', 2)
+    vi.advanceTimersByTime(400)
+    expect(actionOp).toHaveBeenCalledTimes(1)
+    expect(actionOp.mock.calls[0]![0]).toMatchObject({ kind: 'artifact_set', ids: ['af_lihuo', 'af_xuantian'] })
+  })
+
+  it('切换与暂别灵兽都上报 pet_set,暂别传空串', () => {
+    login(true)
+    const player = usePlayerStore()
+    player.setPet('pet_qingyu')
+    reportPetChange()
+    vi.advanceTimersByTime(400)
+    expect(actionOp.mock.calls[0]![0]).toMatchObject({ kind: 'pet_set', id: 'pet_qingyu' })
+    actionOp.mockClear()
+    player.setPet(null)
+    reportPetChange()
+    vi.advanceTimersByTime(400)
+    expect(actionOp.mock.calls[0]![0]).toMatchObject({ kind: 'pet_set', id: '' })
+  })
+
+  it('佩戴与卸下称号都上报 title,卸下传空串', () => {
+    login(true)
+    const player = usePlayerStore()
+    player.setTitle('ti_churu')
+    reportTitleChange()
+    vi.advanceTimersByTime(400)
+    expect(actionOp.mock.calls[0]![0]).toMatchObject({ kind: 'title', id: 'ti_churu' })
+    actionOp.mockClear()
+    player.setTitle(null)
+    reportTitleChange()
+    vi.advanceTimersByTime(400)
+    expect(actionOp.mock.calls[0]![0]).toMatchObject({ kind: 'title', id: '' })
+  })
+
+  it('无窗口(服务端无头):不发任何请求', () => {
+    vi.stubGlobal('window', undefined)
+    login(true)
+    useInventoryStore().artifacts = [{ defId: 'af_muyu', level: 0 }]
+    useInventoryStore().toggleArtifact('af_muyu', 2)
+    usePlayerStore().setPet('pet_qingyu')
+    reportPetChange()
+    reportTitleChange()
+    vi.advanceTimersByTime(500)
+    expect(actionOp).not.toHaveBeenCalled()
   })
 })
 

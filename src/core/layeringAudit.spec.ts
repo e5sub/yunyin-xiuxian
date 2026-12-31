@@ -121,8 +121,10 @@ const STATEFUL_CORE = new Set<string>([
  *   cultPerSec / qiRegenPerSec / qiCapValue / 战力比玩家面板低一截,心跳补丁每拍把客户端
  *   涨好的值拽回去。现与 profileRecompute 同一条口子:useSectStore().hydrate(sect) 注进来,
  *   advanceResolve / actionOps / breakthroughResolve 各 +1 处引用。
+ * 1.79.24(+1,297 → 298)。修「换好的法宝/灵兽被心跳盖回」:actionOps 的 pet_set 分支
+ *   要读 quests.collections.pet 复核灵兽是否已收藏,不接受直注未获得之件。
  */
-const CORE_STORE_SITES = 297;
+const CORE_STORE_SITES = 298;
 /**
  * core 用例里需要 Pinia 的文件数基线(只许减)。
  * 上游 121 + 本仓 autoOpsDaily/gongfaSeats 等新增,合并后以实跑数为准,见本文件底部对账。

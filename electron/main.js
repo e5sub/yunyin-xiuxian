@@ -130,7 +130,7 @@ const createAppMenu = () => {
       submenu: [
         {
           label: '开发者工具',
-          accelerator: 'F12',
+          // 网页端已拦 F12;主进程菜单 accelerator 会先于渲染进程截走按键,故不再绑 F12
           click: () => win?.webContents.toggleDevTools()
         },
         {
