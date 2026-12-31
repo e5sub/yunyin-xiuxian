@@ -106,6 +106,11 @@ describe('道果边际 · 三、折线', () => {
     expect(marginCurvePoints(0, 1)).not.toContain('NaN')
   })
 
+  it('跨度 0 时给空 points 串,不画折线', () => {
+    expect(marginCurvePoints(0, 0)).toBe('')
+    expect(marginCurvePoints(0, -3)).toBe('')
+  })
+
   it('纵向用相对量程 —— 四十枚之后台阶仍逐级可见,不糊在底边一条线', () => {
     // 绝对量程下这一段的最大最小都接近 0,所有 y 会挤在底边几个像素里(实测看不出来)
     const points = marginCurvePoints(40, 8, 100, 24)

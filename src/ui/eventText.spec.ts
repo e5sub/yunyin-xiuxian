@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { EVENTS } from '@/data/events'
 import { stoneByTier } from '@/core/formulas'
 import { formatGN } from '@/utils/format'
+import type { EventChoice } from '@/types'
 import { choiceHintText } from './eventText'
 
 describe('choiceHintText', () => {
@@ -23,6 +24,23 @@ describe('choiceHintText', () => {
     const tea = EVENTS.find(e => e.id === 'ev_border_stall')!
     const pay = tea.choices.find(c => c.cond?.type === 'stone')!
     expect(choiceHintText(pay, 2)).toContain('可能花费灵石')
+  })
+
+  /**
+   * 无灵石花费的抉择必须走手写 hint / 门槛句。
+   * 若 `costs.length === 0` 的早退被改坏,Math.min(...[]) 得 Infinity、
+   * Math.max(...[]) 得 -Infinity,提示会变成「可能花费灵石 …–…」这种编造的花费区间。
+   */
+  it('不花灵石的抉择照原 hint 显示,不编造花费区间', () => {
+    const free: EventChoice = {
+      label: '静观其变',
+      hint: '静心片刻',
+      outcomes: [{ weight: 1, text: '无事', effects: [{ type: 'exp', secs: 60 }] }]
+    }
+    expect(choiceHintText(free, 3)).toBe('静心片刻')
+    expect(choiceHintText(free, 3)).not.toContain('灵石')
+    const gated: EventChoice = { ...free, cond: { type: 'stone', tierAmount: 12 } }
+    expect(choiceHintText(gated, 3)).toBe(`需备灵石 ${formatGN(stoneByTier(3, 12))}`)
   })
 
   it('际遇弹窗用算出来的提示,不再直接渲染手写 hint', () => {

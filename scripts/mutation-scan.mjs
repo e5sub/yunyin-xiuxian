@@ -1137,6 +1137,15 @@ const EQUIVALENT = [
       'peak 是这些 pct 的最大值,故对每行恒有 0 < s.pct <= peak,' +
       '(s.pct / peak) * 100 落在 (0, 100],且 s.pct === peak 时精确得 100;' +
       'Math.max(0, ...) 不会改变任何值(Math.min(100, ...) 的上限钳制仍保留)。'
+  },
+  {
+    file: 'src/ui/fruitMargin.ts',
+    text: '.length === 0)',
+    why:
+      'marginCurvePoints 的空折线早退。values 由 Array.from({ length: span }) 构造,空数组只在 span <= 0 或非有限时出现;' +
+      '去掉早退后 step = width / 0 = Infinity、max = -Infinity、min = Infinity、range = -Infinity,' +
+      '但 values.forEach 空迭代不调用 yOf,parts 恒为空数组,`parts.join(" ")` 仍返回 "" —— ' +
+      '与提前返回逐字相同,且全程无副作用。留着是为了不拿 Infinity 算一遍再靠空循环兜住。'
   }
 ]
 
