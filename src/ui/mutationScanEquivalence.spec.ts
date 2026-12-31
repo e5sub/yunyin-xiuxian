@@ -142,6 +142,25 @@ describe('变异扫描 · 等价名单', () => {
     }
   })
 
+  /**
+   * Windows 下 `join()` 产出反斜杠路径,名单一律写正斜杠 —— 不归一化的话,
+   * 整份 EQUIVALENT 在 Windows 上静默失效,真实等价变异被误报成「漏」。
+   * 直接抠出 equivalentOf 执行,喂它一条 Windows 风格路径验命中。
+   */
+  it('等价名单对 Windows 反斜杠路径同样命中', () => {
+    const start = SRC.indexOf('function equivalentOf')
+    const end = SRC.indexOf('\nfunction targets', start)
+    expect(start, '找不到 equivalentOf').toBeGreaterThan(-1)
+    expect(end, '找不到 equivalentOf 的结尾').toBeGreaterThan(start)
+    const equivalentOf = new Function('ROOT', 'EQUIVALENT', 'norm', `${SRC.slice(start, end)}; return equivalentOf;`)(
+      'D:\\github\\yunyin-xiuxian',
+      [{ file: 'src/ui/artifactShape.ts', text: 'if (!type) return', why: '理由' }],
+      (t: string) => t.replace(/\s+/g, ' ').trim()
+    ) as (t: { file: string; text: string }) => unknown
+    expect(equivalentOf({ file: 'D:\\github\\yunyin-xiuxian\\src\\ui\\artifactShape.ts', text: 'if (!type) return' }))
+      .toBeTruthy()
+  })
+
   it('等价跳过不计入退出码,漏掉的必须计入', () => {
     // 退出条件只看 missed 与 infra —— 等价的是缺陷吗?不是,但它也不该掩盖漏
     const tail = SRC.slice(SRC.indexOf('if (skipped.length > 0)'))

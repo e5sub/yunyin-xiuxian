@@ -171,6 +171,19 @@ describe("useServiceWorkerUpdate · 更新提示", () => {
     expect(first.listenerCount()).toBe(0);
     expect(second.listenerCount()).toBe(1);
   });
+
+  it("updatefound 时 installing 为空:不抛错,后续真来了新 worker 仍照常提示", () => {
+    stubBrowser({} as ServiceWorker);
+    const next = makeInstalling();
+    const { registration, found } = makeRegistration(null);
+    const onUpdate = vi.fn();
+    useServiceWorkerUpdate(registration as unknown as ServiceWorkerRegistration, onUpdate);
+    expect(() => found()).not.toThrow();
+    (registration as { installing: unknown }).installing = next.worker;
+    found();
+    next.setState("installed");
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("useServiceWorkerUpdate · reload()", () => {

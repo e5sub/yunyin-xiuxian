@@ -1099,6 +1099,16 @@ const EQUIVALENT = [
       'CRESTS 当前与 SET_DEFS 一模一样的六套(实测 6/6 全覆盖),所以这条早退走不到。' +
       '它不是死代码,是给「新增套忘了登记线纹」留的闸:去掉后新套会拿到 crest: undefined,' +
       '界面画出一个缺线纹的形制 —— 那比不画更糟。注释里写着同样的意图。'
+  },
+  {
+    file: 'src/ui/artifactShape.ts',
+    text: 'if (!type) return',
+    why:
+      'artifactShapeMark 的 type 假值早退,紧接着还有 `const shape = EFFECT_SHAPES[type]` 与 ' +
+      '`if (!shape) return undefined` 两道:type 为 undefined / null / 空串时,索引 EFFECT_SHAPES ' +
+      '同样得 undefined,第二条早退返回同一个 undefined。ArtifactEffect.type 在 data/artifacts 里 ' +
+      '只有八个非空字面量,构造不出「第一道闸有差别而第二道闸挡不住」的输入 —— ' +
+      '第一条只是把没有 type 的读法写得更直白,去掉后没有任何可见差别。'
   }
 ]
 
@@ -1107,7 +1117,8 @@ const norm = t => t.replace(/\s+/g, ' ').trim()
 
 /** 命中名单就返回那条(含 why),否则 undefined */
 function equivalentOf(t) {
-  const rel = t.file.slice(ROOT.length + 1)
+  // Windows 下 join() 产出反斜杠,而名单一律写正斜杠;不归一化的话整份名单静默失效
+  const rel = t.file.slice(ROOT.length + 1).replace(/\\/g, '/')
   const key = norm(t.text)
   return EQUIVALENT.find(e => e.file === rel && norm(e.text) === key)
 }
@@ -1377,8 +1388,16 @@ async function runSpec(specs) {
  */
 function runOneSpec(spec) {
   const out = join(ROOT, '.vitest', 'mutation-scan.json')
+  /*
+   * 本机无 bun 时用 `MUTATION_RUNNER=node` 直起 vitest(CI 仍走 bunx,行为不变)。
+   * Windows 下 spawn('bunx') 不会按 PATHEXT 补 .cmd/.exe,垫片也起不来,
+   * 于是 10 处全被误报成「设施故障」—— 那不是守卫没牙,是工具自己没跑起来。
+   */
+  const runner = process.env.MUTATION_RUNNER === 'node'
+    ? { cmd: process.execPath, prefix: ['node_modules/vitest/vitest.mjs'] }
+    : { cmd: 'bunx', prefix: ['vitest'] }
   return new Promise(resolveOne => {
-    const child = spawn('bunx', ['vitest', 'run', spec, '--reporter=json', `--outputFile=${out}`], {
+    const child = spawn(runner.cmd, [...runner.prefix, 'run', spec, '--reporter=json', `--outputFile=${out}`], {
       cwd: ROOT,
       stdio: ['ignore', 'pipe', 'pipe']
     })

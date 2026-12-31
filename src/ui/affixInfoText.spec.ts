@@ -35,6 +35,11 @@ describe('词条图 · 字面现算', () => {
     expect(affixSlotsText(affixDef('atk1')!)).toBe('全部位')
     // crit1 只见武器/项链/戒指/灵符(变量 W+J)
     expect(affixSlotsText(affixDef('crit1')!).split('·')).toEqual(['武器', '项链', '戒指', '灵符'])
+    // 显式空数组与不设同义:否则空判被改坏时这里会静默返回空串
+    const emptySlots: AffixDef = {
+      ...affixDef('atk1')!, slots: []
+    }
+    expect(affixSlotsText(emptySlots)).toBe('全部位')
   })
 
   it('品质门槛:按 rank 找品名,无门槛为 null', () => {

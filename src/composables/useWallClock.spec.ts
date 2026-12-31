@@ -135,3 +135,17 @@ describe('useWallNow · 默认档共用一枚表', () => {
     expect(latest!()).toBe(Date.now())
   })
 })
+
+describe('useWallNow · 组件外调用', () => {
+  it('只当只读订阅者:不触发 Vue 生命周期警告,直接给当前墙钟读数', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const now = useWallNow()
+      expect(now.value).toBe(Date.now())
+      expect(warn.mock.calls.map(c => String(c[0])).join('\n'), '组件外不该调 onMounted / onUnmounted')
+        .not.toContain('no active component instance')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

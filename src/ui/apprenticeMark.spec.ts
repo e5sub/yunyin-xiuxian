@@ -72,7 +72,10 @@ describe('道童形制 · 二、层数刻度', () => {
     expect(levelPips(Number.NaN).filter(Boolean)).toHaveLength(0)
     for (const v of [-5, 999, Number.NaN]) {
       expect(levelPips(v)).toHaveLength(APPRENTICE_MAX_LEVEL)
-      expect(Number.isFinite(apprenticeMark(v, v).level.have)).toBe(true)
+      const have = apprenticeMark(v, v).level.have
+      expect(Number.isFinite(have), '层数读数须是有限数').toBe(true)
+      expect(have, '层数下限钳制丢了,负数会画成负格').toBeGreaterThanOrEqual(0)
+      expect(have, '层数上限钳制丢了,越界会超过刻度总格数').toBeLessThanOrEqual(APPRENTICE_MAX_LEVEL)
     }
   })
 
