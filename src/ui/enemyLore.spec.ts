@@ -6,7 +6,8 @@
  * 它被 2 个 spec 间接引用过(samsara / bossArchetypes),但没有同名 spec 钉这条主线。
  */
 import { describe, expect, it } from 'vitest'
-import { describeEnemy, effectiveEnemyStage, enemyLoreProgress } from './enemyLore'
+import { createPinia, setActivePinia } from 'pinia'
+import { describeEnemy, effectiveEnemyStage, enemyLoreProgress, enemyLoreView } from './enemyLore'
 import { ENEMY_LORE_MAX } from '@/stores/lore'
 import { ENEMIES } from '@/data/enemies'
 import { enemyDef } from '@/data/enemies'
@@ -107,5 +108,10 @@ describe('下一层的进度', () => {
 describe('情报与定义同源', () => {
   it('查不到的敌人返回 null,不编造', () => {
     expect(enemyDef('nonexistent_enemy_id')).toBeUndefined()
+  })
+
+  it('视图对未知 enemyId 直接返回 null,不读 store、不抛错', () => {
+    setActivePinia(createPinia())
+    expect(enemyLoreView('nonexistent_enemy_id')).toBeNull()
   })
 })

@@ -1109,6 +1109,34 @@ const EQUIVALENT = [
       '同样得 undefined,第二条早退返回同一个 undefined。ArtifactEffect.type 在 data/artifacts 里 ' +
       '只有八个非空字面量,构造不出「第一道闸有差别而第二道闸挡不住」的输入 —— ' +
       '第一条只是把没有 type 的读法写得更直白,去掉后没有任何可见差别。'
+  },
+  {
+    file: 'src/ui/bossStatus.ts',
+    text: 'if (!Number.isFinite(pct)) return',
+    why:
+      'hpSharePct 的有限数早退。pct 由 gn(part) 与 gn(full) 归一化后的 m/e 算出,' +
+      '而 gnum.normalize 把非有限 m 或 e 一律回退成 { m: 0, e: 0 },非零时 m 恒在 [1, 10);' +
+      'b.m <= 0 已先返回,diff 被夹在 [-3, 3],故 Math.pow(10, diff) <= 1000,' +
+      'pct 至多 (10 / 1) * 1000 * 100 = 1e6,永远有限。构造不出非有限的 pct。'
+  },
+  {
+    file: 'src/ui/branchMark.ts',
+    text: 'if (!gongfa) return',
+    why:
+      'branchMark 的所属功法早退。gongfaDef(def.gongfaId) 为 undefined 时,' +
+      'branchesFor(def.gongfaId) 按 gongfaId 过滤 GONGFA_BRANCHES,必得空数组,' +
+      '于是 findIndex 为 -1,紧接着的 `if (idx < 0) return undefined` 返回同一个 undefined。' +
+      'branchMark.spec 已逐条验证 GONGFA_BRANCHES 中每条分支的 gongfaId 都能取到 gongfaDef,' +
+      '去掉这一行对真实数据与坏档都无可见差别。'
+  },
+  {
+    file: 'src/ui/daoShare.ts',
+    text: 'Math.max(0, Math.min(100, (s.pct / peak) * 100))',
+    why:
+      'daoShareRows 的条长下限钳制。rows 先经 `Number.isFinite(s.pct) && s.pct > 0` 过滤,' +
+      'peak 是这些 pct 的最大值,故对每行恒有 0 < s.pct <= peak,' +
+      '(s.pct / peak) * 100 落在 (0, 100],且 s.pct === peak 时精确得 100;' +
+      'Math.max(0, ...) 不会改变任何值(Math.min(100, ...) 的上限钳制仍保留)。'
   }
 ]
 

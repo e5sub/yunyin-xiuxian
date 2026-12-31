@@ -67,6 +67,15 @@ describe('灵兽来源 · 二、每级放大取自数据表', () => {
     expect(beastSources(0, 0.3).gardenPct).toBe(0)
     expect(beastSources(0, 0.3).soothePct).toBeCloseTo(30, 10)
   })
+
+  it('负级与坏值归零 —— 不许把园子倍率算成打折', () => {
+    for (const lv of [-3, -0.5, Number.NaN]) {
+      const m = beastSources(lv, 0)
+      expect(m.gardenLevel).toBe(0)
+      expect(m.gardenMult).toBe(1)
+      expect(m.gardenPct).toBe(0)
+    }
+  })
 })
 
 describe('灵兽来源 · 三、按较大值归一', () => {

@@ -41,6 +41,7 @@ describe('修行页提示 · 文言仍报清缕数与药资', () => {
     expect(breakthroughActLabel(true)).toBe('引劫突破')
     expect(breakthroughGoalText(true, true, '筑基初期')).toBe('引劫突破「筑基初期」')
     expect(breakthroughGoalText(true, false, '炼气中期')).toBe('尝试突破「炼气中期」')
+    expect(breakthroughGoalText(false, true, '筑基初期')).toBe('向「筑基初期」迈进')
     expect(breakthroughReadyNote(true)).toBe('修为已至圆满 · 待渡劫')
     expect(breakthroughReadyNote(false)).toBe('修为已至圆满')
     // 小进阶不渡劫:归来卷轴不许提劫

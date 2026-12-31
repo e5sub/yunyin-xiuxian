@@ -50,6 +50,13 @@ describe('洞府巡游选项文案与发放同源', () => {
     expect(caveOptionText(fix)).not.toContain('提升灵气上限')
   })
 
+  it('认不出的增益 id 不崩:略过这一行,不挂假词条', () => {
+    const bogus: CaveOption = {
+      label: '野增益', effect: '野增益', reward: { type: 'buff', value: 'cave_bogus_buff' }
+    }
+    expect(caveOptionText(bogus)).toBe('无事发生')
+  })
+
   it('弹窗与回执都走现算文案', () => {
     const modal = readFileSync(new URL('../components/dongfu/CaveEventModal.vue', import.meta.url), 'utf8')
     const service = readFileSync(new URL('../core/earlyGameService.ts', import.meta.url), 'utf8')
